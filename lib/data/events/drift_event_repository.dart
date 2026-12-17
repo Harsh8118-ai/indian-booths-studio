@@ -36,7 +36,7 @@ class DriftEventRepository implements EventRepository {
         .get();
 
     final results = <StudioEvent>[];
-    for (final row in rows) {
+    for (final row in rows.where((row) => row.status != 'deleting')) {
       final hydrated = await _hydrateEvent(row);
       results.add(hydrated);
     }
@@ -48,7 +48,7 @@ class DriftEventRepository implements EventRepository {
     final row = await (_db.select(_db.events)
           ..where((e) => e.id.equals(eventId)))
         .getSingleOrNull();
-    if (row == null) return null;
+    if (row == null || row.status == 'deleting') return null;
     return _hydrateEvent(row);
   }
 
@@ -136,8 +136,8 @@ class DriftEventRepository implements EventRepository {
     if (row == null) {
       throw StateError('Event $eventId does not exist.');
     }
-    if (row.status == EventStatus.archived.name) {
-      throw StateError('Cannot activate archived event $eventId.');
+    if (row.status == EventStatus.archived.name || row.status == 'deleting') {
+      throw StateError('Cannot activate archived or deleting event $eventId.');
     }
 
     final now = DateTime.now().toUtc();
@@ -216,6 +216,8 @@ class DriftEventRepository implements EventRepository {
     }
 
     final now = DateTime.now().toUtc();
+    // Persist deletion intent before filesystem cleanup. If the process exits
+    // during cleanup, startup recovery can safely complete the operation.
     await _db.transaction(() async {
       final active = await (_db.select(_db.applicationSettingsTable)
             ..where((k) => k.key.equals(_activeEventKey)))
@@ -223,11 +225,44 @@ class DriftEventRepository implements EventRepository {
       if (active != null && active.valueJson == eventId) {
         await _writeActiveEventKey('', now);
       }
-      await (_db.delete(_db.events)..where((e) => e.id.equals(eventId))).go();
+      await (_db.update(_db.events)..where((e) => e.id.equals(eventId))).write(
+        EventsCompanion(
+          status: const Value('deleting'),
+          updatedAt: Value(now),
+        ),
+      );
     });
 
-    await _storage.deleteEventWorkspace(eventId);
+    await _finishEventDeletion(eventId);
     _logger.info('Events', 'Deleted event $eventId and isolated media workspace.');
+  }
+
+  @override
+  Future<void> recoverPendingEventDeletions() async {
+    final pending = await (_db.select(_db.events)
+          ..where((e) => e.status.equals('deleting')))
+        .get();
+    for (final event in pending) {
+      try {
+        await _finishEventDeletion(event.id);
+        _logger.info('Events', 'Recovered interrupted deletion for event ' + event.id + '.');
+      } catch (error, stackTrace) {
+        _logger.error(
+          'Events',
+          'Could not finish deletion for event ' + event.id + '; it will retry on next startup.',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+  }
+
+  Future<void> _finishEventDeletion(String eventId) async {
+    // Retain the DB marker until media cleanup succeeds to avoid orphaned files.
+    await _storage.deleteEventWorkspace(eventId);
+    await _db.transaction(() async {
+      await (_db.delete(_db.events)..where((e) => e.id.equals(eventId))).go();
+    });
   }
 
   Future<void> _writeActiveEventKey(String eventId, DateTime now) {

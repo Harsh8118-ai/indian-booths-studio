@@ -57,6 +57,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
         setState(() => _statusMessage = 'Verifying local media workspaces...');
       }
       await ref.read(mediaStorageServiceProvider).recoverStaleTempFiles();
+      await ref.read(eventRepositoryProvider).recoverPendingEventDeletions();
 
       if (mounted) {
         setState(() => _statusMessage = 'Loading settings, credentials & events...');

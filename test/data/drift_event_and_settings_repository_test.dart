@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:indian_booths_studio/core/storage/media_storage_service.dart';
@@ -112,6 +113,31 @@ void main() {
     await repo.deleteEvent(e1.id);
     expect(await repo.getEventById(e1.id), isNull);
     expect(await Directory(e1DirPath).exists(), isFalse);
+  });
+
+  test('recovers an event deletion interrupted after its deleting marker', () async {
+    final db = StudioDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final storage = MediaStorageService(rootDirectoryOverride: tempDir.path);
+    final repo = DriftEventRepository(database: db, storageService: storage);
+
+    final event = await repo.createEvent(
+      name: 'Interrupted Deletion',
+      eventType: EventType.corporate,
+      eventDate: DateTime.utc(2026, 12, 22),
+    );
+    final workspacePath = await storage.resolveEventWorkspacePath(event.id);
+    expect(await Directory(workspacePath).exists(), isTrue);
+
+    // Simulate process termination after the durable deletion marker is saved.
+    await (db.update(db.events)..where((row) => row.id.equals(event.id))).write(
+      const EventsCompanion(status: Value('deleting')),
+    );
+
+    await repo.recoverPendingEventDeletions();
+
+    expect(await repo.getEventById(event.id), isNull);
+    expect(await Directory(workspacePath).exists(), isFalse);
   });
 
   test('rejects blank event names and missing event operations', () async {

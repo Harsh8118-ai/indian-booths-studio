@@ -1,0 +1,70 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/logging/studio_logger.dart';
+import '../../core/security/pin_hasher.dart';
+import '../../core/security/secure_credential_store.dart';
+import '../../core/storage/media_storage_service.dart';
+import '../../data/database/database_connection.dart';
+import '../../data/database/studio_database.dart';
+import '../../data/events/drift_event_repository.dart';
+import '../../data/settings/drift_settings_repository.dart';
+import '../../domain/camera/camera_driver.dart';
+import '../../domain/events/event_repository.dart';
+import '../../domain/printing/printer_adapter.dart';
+import '../../domain/settings/app_settings.dart';
+import '../../hardware/camera/unconfigured_camera_driver.dart';
+import '../../hardware/printing/unconfigured_printer_adapter.dart';
+
+final studioLoggerProvider = Provider<StudioLogger>((ref) {
+  return StudioLogger();
+});
+
+final studioDatabaseProvider = Provider<StudioDatabase>((ref) {
+  final logger = ref.watch(studioLoggerProvider);
+  final db = StudioDatabase(openStudioDatabaseExecutor(), logger: logger);
+  ref.onDispose(() {
+    db.close();
+  });
+  return db;
+});
+
+final mediaStorageServiceProvider = Provider<MediaStorageService>((ref) {
+  final logger = ref.watch(studioLoggerProvider);
+  return MediaStorageService(logger: logger);
+});
+
+final secureCredentialStoreProvider = Provider<SecureCredentialStore>((ref) {
+  return FlutterSecureCredentialStore();
+});
+
+final pinKdfConfigProvider = Provider<PinKdfConfig>((ref) {
+  return PinKdfConfig.production;
+});
+
+final eventRepositoryProvider = Provider<EventRepository>((ref) {
+  final db = ref.watch(studioDatabaseProvider);
+  final storage = ref.watch(mediaStorageServiceProvider);
+  final logger = ref.watch(studioLoggerProvider);
+  return DriftEventRepository(
+    database: db,
+    storageService: storage,
+    logger: logger,
+  );
+});
+
+final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
+  final db = ref.watch(studioDatabaseProvider);
+  return DriftSettingsRepository(database: db);
+});
+
+final cameraDriverProvider = Provider<CameraDriver>((ref) {
+  final driver = UnconfiguredCameraDriver();
+  ref.onDispose(driver.dispose);
+  return driver;
+});
+
+final printerAdapterProvider = Provider<PrinterAdapter>((ref) {
+  final adapter = UnconfiguredPrinterAdapter();
+  ref.onDispose(adapter.dispose);
+  return adapter;
+});

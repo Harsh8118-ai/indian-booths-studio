@@ -1,0 +1,71 @@
+# Development Roadmap — Indian Booths Studio
+
+**Document Status:** Draft v1.0 (Assignment 1)
+
+---
+
+## Phase 0: Project Initialization & Architecture (Current Assignment)
+**Objective:** Establish engineering foundations, documentation, modular project skeleton, design system, and navigable application shell without fake hardware logic.
+
+- [x] **Task 1:** Environment audit (Git, Android SDK, Java, missing Flutter/VS toolchains documented).
+- [x] **Task 2:** Technical feasibility & package verification.
+- [x] **Task 3:** Architecture, PRD, Database, Hardware, Roadmap, and ADR documentation (`docs/`).
+- [ ] **Task 4:** Modular Flutter project initialization (`core`, `domain`, `data`, `features`, `hardware`, `shared`).
+- [ ] **Task 5:** Premium Ivory/Charcoal/Olive Material 3 design system & shared UI components.
+- [ ] **Task 6:** Initial 6 shell screens (Splash, Welcome, Operator Login, Operator Dashboard, Event Selection, Settings) with realistic navigation.
+- [ ] **Task 7:** `flutter analyze`, unit tests, widget navigation tests, and build verification (requires Flutter SDK installed on host).
+
+---
+
+## Phase 1A: Android Core Booth MVP (Offline Capture & Templates)
+**Goal:** End-to-end offline photo capture, template composition, SQLite persistence, and local QR sharing using built-in Android camera.
+
+- **Storage & Database:** Implement Drift SQLite schema (`events`, `event_settings`, `sessions`, `captures`, `templates`, `template_assets`, `application_settings`), migrations, workspace isolation, and startup crash recovery.
+- **Event Management:** Full Create/Edit/Switch/Archive Event workflows with strict directory & query scoping.
+- **Camera Engine (Android):** `MobileCameraDriver` built on `camera` + Kotlin Camera2/CameraX enhancements (mirroring, AE/AF lock, disconnect handling).
+- **Capture Engine:** Configurable N-shot countdown sequence, retake workflow, atomic file persistence, and video capture mode.
+- **Template Engine:** `TemplateDefinition` parser, built-in `4×6` (`1200×1800`) and `2×6` (`600×1800`) templates, custom PNG/JPG upload, aspect-ratio-safe isolate compositor.
+- **Sharing Engine:** Embedded `shelf` local HTTP server + expiring `ShareToken` issuance + `qr_flutter` guest QR modal + Android native share fallback.
+- **Exit Gate:** 100 consecutive offline multi-shot sessions on a physical Android tablet without crash, memory leak, or lost original image.
+
+---
+
+## Phase 1B: Image Processing, Verified Printing & Live Slideshow (Android)
+**Goal:** Commercial event-ready processing, durable print queue, first verified printer adapter, and live slideshow.
+
+- **Image Processing Engine:** Non-destructive `EditRecipe` pipeline (brightness, contrast, saturation, curated filters, lightweight skin smoothing, digital props) running in background isolates.
+- **Printing Engine:** Persistent `PrintQueueManager` (idempotency keys, Guest vs. Operator approval modes, reprint controls, error logging) + `OsSpoolerPrinterAdapter` (`printing` / Android `PrintManager`) + first verified vendor SDK adapter (target: HiTi P525L or IPP/DNP bridge pending hardware access).
+- **Slideshow Engine:** Fullscreen live gallery rotation + Android `Presentation` secondary display support.
+- **Operator Diagnostics:** Real-time storage monitor, structured log viewer, and session recovery center.
+- **Exit Gate:** Zero duplicate prints across forced app kills mid-queue; verified 300 DPI print output on target physical printer.
+
+---
+
+## Phase 2: iOS & iPadOS Expansion
+**Goal:** Bring full feature parity to iPhone and iPad booths.
+
+- **iOS Native Layer (Swift):** AVFoundation camera tuning, `UIPrintInteractionController` (AirPrint) adapter, AirDrop sharing integration, `UIScreen` external display slideshow, Local Network / Bonjour permissions for local QR server.
+- **iPadOS Optimization:** Adaptive split-pane Operator Dashboard and kiosk Guided Access documentation.
+- **Prerequisite:** macOS build host with Xcode & Apple Developer signing certificates.
+
+---
+
+## Phase 3: Windows Desktop Pro (DSLR & Commercial Printers)
+**Goal:** Studio-grade Windows desktop booth software competing directly in the pro DSLR booth market.
+
+- **Windows Native Plugins (C++ / Dart FFI):**
+  - `CanonEdsdkDriver` (live view + shutter + raw/JPEG transfer via `EDSDK.dll`).
+  - `SonyCameraRemoteDriver` (via Sony Camera Remote SDK C++).
+  - `NikonSdkDriver` (as hardware/SDK modules are certified).
+- **Windows Printing:** Direct Windows Print Spooler + DNP DS620/DS-RX1HS & Citizen CY-02 native driver profiles + `2-up` strip cutting support.
+- **Multi-Monitor:** Dedicated fullscreen slideshow window on secondary HDMI display.
+- **Prerequisite:** Visual Studio 2022 C++ Desktop workload + manufacturer SDK developer agreements + physical DSLR & dye-sub printers.
+
+---
+
+## Phase 4: AI Photo Booth & Optional Cloud Services (Post-V1)
+**Goal:** Enable pluggable AI themes and optional online delivery without compromising offline core.
+
+- Implement `AiTransformProvider` (cloud API and/or local GPU inference node) behind feature flags.
+- Add AI Theme selector to Guest Mode (Royal Mughal Court, Bollywood Poster, Magazine Cover, Anime, 3D Character, etc.).
+- Optional cloud gallery sync / SMS / WhatsApp delivery queue (retries automatically when internet is available).

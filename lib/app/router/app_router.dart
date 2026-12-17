@@ -1,0 +1,86 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/events/presentation/event_selection_screen.dart';
+import '../../features/operator_auth/application/operator_auth_controller.dart';
+import '../../features/operator_auth/presentation/operator_login_screen.dart';
+import '../../features/operator_dashboard/presentation/operator_dashboard_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/splash/presentation/splash_screen.dart';
+import '../../features/welcome/presentation/welcome_screen.dart';
+
+abstract final class AppRoutes {
+  static const String splash = '/splash';
+  static const String welcome = '/welcome';
+  static const String operatorLogin = '/operator/login';
+  static const String operatorDashboard = '/operator/dashboard';
+  static const String operatorEvents = '/operator/events';
+  static const String operatorSettings = '/operator/settings';
+}
+
+/// Bridges Riverpod auth state to GoRouter's refreshListenable without
+/// rebuilding the entire GoRouter instance on every auth toggle.
+class _RouterAuthNotifier extends ChangeNotifier {
+  _RouterAuthNotifier(this.ref) {
+    ref.listen<OperatorAuthState>(operatorAuthProvider, (_, _) {
+      notifyListeners();
+    });
+  }
+
+  final Ref ref;
+
+  bool get isAuthenticated => ref.read(operatorAuthProvider).isAuthenticated;
+}
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final authNotifier = _RouterAuthNotifier(ref);
+  ref.onDispose(authNotifier.dispose);
+
+  return GoRouter(
+    initialLocation: AppRoutes.splash,
+    refreshListenable: authNotifier,
+    redirect: (context, state) {
+      final path = state.matchedLocation;
+      final isProtectedOperatorRoute = path == AppRoutes.operatorDashboard ||
+          path == AppRoutes.operatorEvents ||
+          path == AppRoutes.operatorSettings;
+
+      if (isProtectedOperatorRoute && !authNotifier.isAuthenticated) {
+        return AppRoutes.operatorLogin;
+      }
+
+      if (path == AppRoutes.operatorLogin && authNotifier.isAuthenticated) {
+        return AppRoutes.operatorDashboard;
+      }
+
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: AppRoutes.splash,
+        builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.welcome,
+        builder: (context, state) => const WelcomeScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.operatorLogin,
+        builder: (context, state) => const OperatorLoginScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.operatorDashboard,
+        builder: (context, state) => const OperatorDashboardScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.operatorEvents,
+        builder: (context, state) => const EventSelectionScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.operatorSettings,
+        builder: (context, state) => const SettingsScreen(),
+      ),
+    ],
+  );
+});

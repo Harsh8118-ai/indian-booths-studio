@@ -61,7 +61,7 @@ void main() {
       expect(container2.read(operatorAuthProvider).isLockedOut, isTrue);
       expect(await auth2.verifyAndUnlock('4589'), isFalse);
 
-      // Separate container verifies valid PIN unlock & PIN rotation cleanly.
+      // A fresh application container must not bypass a persisted lockout.
       final container3 = ProviderContainer(
         overrides: [
           secureCredentialStoreProvider.overrideWithValue(sharedStore),
@@ -71,10 +71,30 @@ void main() {
       addTearDown(container3.dispose);
       final auth3 = container3.read(operatorAuthProvider.notifier);
       await auth3.initialize();
-      expect(await auth3.verifyAndUnlock('4589'), isTrue);
+      expect(container3.read(operatorAuthProvider).isLockedOut, isTrue);
+      expect(await auth3.verifyAndUnlock('4589'), isFalse);
+
+      // Simulate the lockout expiring without waiting for the full duration.
+      await sharedStore.writePinFailureState(
+        failedAttempts: 0,
+        lockedUntilUtc: DateTime.now().toUtc().subtract(
+          const Duration(seconds: 1),
+        ),
+      );
+      final container4 = ProviderContainer(
+        overrides: [
+          secureCredentialStoreProvider.overrideWithValue(sharedStore),
+          pinKdfConfigProvider.overrideWithValue(PinKdfConfig.fastTest),
+        ],
+      );
+      addTearDown(container4.dispose);
+      final auth4 = container4.read(operatorAuthProvider.notifier);
+      await auth4.initialize();
+      expect(container4.read(operatorAuthProvider).isLockedOut, isFalse);
+      expect(await auth4.verifyAndUnlock('4589'), isTrue);
 
       expect(
-        await auth3.changePin(
+        await auth4.changePin(
           currentPin: '9999',
           newPin: '7788',
           confirmNewPin: '7788',
@@ -82,7 +102,7 @@ void main() {
         isFalse,
       );
       expect(
-        await auth3.changePin(
+        await auth4.changePin(
           currentPin: '4589',
           newPin: '7788',
           confirmNewPin: '7788',
@@ -90,9 +110,9 @@ void main() {
         isTrue,
       );
 
-      auth3.lockOperatorMode();
-      expect(await auth3.verifyAndUnlock('4589'), isFalse);
-      expect(await auth3.verifyAndUnlock('7788'), isTrue);
+      auth4.lockOperatorMode();
+      expect(await auth4.verifyAndUnlock('4589'), isFalse);
+      expect(await auth4.verifyAndUnlock('7788'), isTrue);
     });
   });
 }

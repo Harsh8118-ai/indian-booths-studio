@@ -16,4 +16,7 @@ abstract interface class EventRepository {
   Future<void> updateEvent(StudioEvent event);
   Future<void> archiveEvent(String eventId);
   Future<void> deleteEvent(String eventId);
+
+  /// Finishes event deletions interrupted by an application/process crash.
+  Future<void> recoverPendingEventDeletions();
 }

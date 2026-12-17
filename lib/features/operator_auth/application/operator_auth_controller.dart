@@ -67,9 +67,19 @@ class OperatorAuthController extends Notifier<OperatorAuthState> {
     try {
       final store = ref.read(secureCredentialStoreProvider);
       final existingHash = await store.readEncodedPinHash();
+      final persistedAttempts = await store.readFailedPinAttempts();
+      final persistedLockout = await store.readPinLockoutUntilUtc();
+      final lockoutIsActive = persistedLockout != null &&
+          DateTime.now().toUtc().isBefore(persistedLockout);
+      if (persistedLockout != null && !lockoutIsActive) {
+        await store.clearPinFailureState();
+      }
       state = state.copyWith(
         isInitialized: true,
         isPinConfigured: existingHash != null && existingHash.isNotEmpty,
+        failedAttempts: lockoutIsActive ? 0 : persistedAttempts,
+        lockedUntilUtc: lockoutIsActive ? persistedLockout : null,
+        clearLockout: !lockoutIsActive,
         clearError: true,
       );
     } catch (error, stackTrace) {
@@ -111,9 +121,9 @@ class OperatorAuthController extends Notifier<OperatorAuthState> {
     try {
       final config = ref.read(pinKdfConfigProvider);
       final encodedHash = await PinHasher.hashPin(pin, config: config);
-      await ref
-          .read(secureCredentialStoreProvider)
-          .writeEncodedPinHash(encodedHash);
+      final store = ref.read(secureCredentialStoreProvider);
+      await store.writeEncodedPinHash(encodedHash);
+      await store.clearPinFailureState();
 
       state = const OperatorAuthState(
         isInitialized: true,
@@ -182,6 +192,10 @@ class OperatorAuthController extends Notifier<OperatorAuthState> {
           'OperatorAuth',
           'Failed operator PIN attempt ($nextAttempts/$maxFailedAttempts).',
         );
+        await ref.read(secureCredentialStoreProvider).writePinFailureState(
+              failedAttempts: shouldLock ? 0 : nextAttempts,
+              lockedUntilUtc: lockedUntil,
+            );
         state = state.copyWith(
           isBusy: false,
           isAuthenticated: false,
@@ -194,6 +208,7 @@ class OperatorAuthController extends Notifier<OperatorAuthState> {
         return false;
       }
 
+      await ref.read(secureCredentialStoreProvider).clearPinFailureState();
       logger.info('OperatorAuth', 'Operator mode unlocked.');
       state = state.copyWith(
         isBusy: false,
@@ -259,6 +274,7 @@ class OperatorAuthController extends Notifier<OperatorAuthState> {
       final config = ref.read(pinKdfConfigProvider);
       final newEncoded = await PinHasher.hashPin(newPin, config: config);
       await store.writeEncodedPinHash(newEncoded);
+      await store.clearPinFailureState();
 
       state = state.copyWith(
         isBusy: false,

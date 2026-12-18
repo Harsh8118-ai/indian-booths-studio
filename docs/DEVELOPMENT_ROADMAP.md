@@ -229,3 +229,11 @@
 - Operators can upload a custom event logo and configure welcome subtitle, ready-screen heading/subtitle, and personalized instruction introduction from Event Selection → Guest Branding.
 - The guest welcome and ready screens load and display the active event's logo and custom copy, falling back to the standard kiosk wording when fields are blank.
 - Logo files are stored inside the owning event workspace; branding metadata uses a staged write before replacement.
+
+
+### Guest Kiosk Theme Presets v1 (2026-12-18)
+
+- Added five event-level kiosk theme presets: Ivory & Olive, Midnight, Blush, Emerald and Champagne.
+- Theme choice is stored with the owning event's guest branding metadata, preserving isolation across events and existing branding fields.
+- Added an in-dialog visual swatch preview so operators can compare the selected palette before saving.
+- Existing logo and copy customizations remain intact; blank fields continue to use the default kiosk content.

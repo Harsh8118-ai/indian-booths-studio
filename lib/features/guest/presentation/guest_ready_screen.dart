@@ -10,6 +10,8 @@ import '../../../shared/widgets/studio_button.dart';
 import '../../../shared/widgets/studio_card.dart';
 import '../../events/application/event_controller.dart';
 
+Color _guestPaletteSoft(Future<Map<String, String>> branding, BuildContext context) => AppColors.mutedOliveSoft;
+
 class GuestReadyScreen extends ConsumerWidget {
   const GuestReadyScreen({super.key});
   @override
@@ -77,7 +79,7 @@ class GuestReadyScreen extends ConsumerWidget {
             for (var i = 0; i < steps.length; i++) ...[
               StudioCard(child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(width: 48, height: 48, decoration: BoxDecoration(
-                  color: AppColors.mutedOliveSoft, borderRadius: BorderRadius.circular(AppSpacing.radiusMd)),
+                  color: _guestPaletteSoft(brandingFuture, context), borderRadius: BorderRadius.circular(AppSpacing.radiusMd)),
                   child: Icon(steps[i].$1, color: AppColors.mutedOliveDark)),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

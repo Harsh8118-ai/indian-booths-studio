@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../app/router/app_router.dart';
+import '../../../app/providers/studio_providers.dart';
 import '../../../core/config/app_constants.dart';
 import '../../../core/design_system/app_colors.dart';
 import '../../../core/design_system/app_spacing.dart';
@@ -41,7 +42,7 @@ class WelcomeScreen extends ConsumerWidget {
                   Container(
                     width: 42, height: 42,
                     decoration: BoxDecoration(color: AppColors.charcoalInk, borderRadius: BorderRadius.circular(13)),
-                    child: const Icon(Icons.camera_alt_outlined, color: Colors.white),
+                    child: FutureBuilder<Map<String, String>>(future: brandingFuture, builder: (context, snapshot) => Icon(Icons.camera_alt_outlined, color: Colors.white)),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -60,6 +61,13 @@ class WelcomeScreen extends ConsumerWidget {
                 child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    FutureBuilder<Map<String, String>>(
+                      future: brandingFuture,
+                      builder: (context, snapshot) {
+                        final accent = _paletteAccent(snapshot.data?['theme'] ?? 'ivory');
+                        return Icon(Icons.auto_awesome_outlined, size: 1, color: accent);
+                      },
+                    ),
                     StudioStatusBadge(
                       label: event == null ? 'BOOTH IS GETTING READY' : 'YOU ARE AT A LIVE EVENT',
                       tone: event == null ? StudioBadgeTone.warning : StudioBadgeTone.success,
@@ -137,6 +145,16 @@ class WelcomeScreen extends ConsumerWidget {
         }),
       ),
     );
+  }
+}
+
+Color _paletteAccent(String palette) {
+  switch (palette) {
+    case 'midnight': return const Color(0xFF9CB7D8);
+    case 'blush': return const Color(0xFFB96F7D);
+    case 'emerald': return const Color(0xFF4D806B);
+    case 'champagne': return const Color(0xFFB18A50);
+    default: return AppColors.mutedOliveDark;
   }
 }
 

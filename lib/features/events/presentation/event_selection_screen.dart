@@ -415,6 +415,22 @@ class _EventTile extends StatelessWidget {
 }
 
 
+class _ThemePreview extends StatelessWidget {
+  const _ThemePreview({required this.theme});
+  final String theme;
+  @override
+  Widget build(BuildContext context) {
+    final colors = switch (theme) {
+      'midnight' => (const Color(0xFF182332), const Color(0xFF9CB7D8)),
+      'blush' => (const Color(0xFFFFF3F2), const Color(0xFFB96F7D)),
+      'emerald' => (const Color(0xFFF0F5F0), const Color(0xFF4D806B)),
+      'champagne' => (const Color(0xFFFAF5EB), const Color(0xFFB18A50)),
+      _ => (const Color(0xFFF7F5EF), const Color(0xFF78835B)),
+    };
+    return Container(height: 54, decoration: BoxDecoration(color: colors.$1, borderRadius: BorderRadius.circular(12), border: Border.all(color: colors.$2)), child: Row(children: [const SizedBox(width: 14), Container(width: 26, height: 26, decoration: BoxDecoration(color: colors.$2, shape: BoxShape.circle)), const SizedBox(width: 12), Text('Guest kiosk preview', style: TextStyle(color: theme == 'midnight' ? Colors.white : const Color(0xFF292929), fontWeight: FontWeight.w600))]));
+  }
+}
+
 class _GuestBrandingDialog extends ConsumerStatefulWidget {
   const _GuestBrandingDialog({required this.event});
   final StudioEvent event;
@@ -428,6 +444,7 @@ class _GuestBrandingDialogState extends ConsumerState<_GuestBrandingDialog> {
   final _readySubtitle = TextEditingController();
   final _instructionIntro = TextEditingController();
   final _logoPath = TextEditingController();
+  String _theme = 'ivory';
   bool _saving = false;
   bool _loading = true;
 
@@ -441,6 +458,7 @@ class _GuestBrandingDialogState extends ConsumerState<_GuestBrandingDialog> {
     _readySubtitle.text = data['readySubtitle'] ?? '';
     _instructionIntro.text = data['instructionIntro'] ?? '';
     _logoPath.text = data['logoPath'] ?? '';
+    _theme = data['theme'] ?? 'ivory';
     setState(() => _loading = false);
   }
   Future<void> _pickLogo() async {
@@ -474,6 +492,7 @@ class _GuestBrandingDialogState extends ConsumerState<_GuestBrandingDialog> {
         'readySubtitle': _readySubtitle.text.trim(),
         'instructionIntro': _instructionIntro.text.trim(),
         'logoPath': _logoPath.text.trim(),
+        'theme': _theme,
       });
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
@@ -493,6 +512,21 @@ class _GuestBrandingDialogState extends ConsumerState<_GuestBrandingDialog> {
         TextField(controller: _readyTitle, decoration: const InputDecoration(labelText: 'Ready screen heading')),
         TextField(controller: _readySubtitle, decoration: const InputDecoration(labelText: 'Ready screen subtitle')),
         TextField(controller: _instructionIntro, decoration: const InputDecoration(labelText: 'Instruction introduction')),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: _theme,
+          decoration: const InputDecoration(labelText: 'Kiosk colour theme'),
+          items: const [
+            DropdownMenuItem(value: 'ivory', child: Text('Ivory & Olive — Classic')),
+            DropdownMenuItem(value: 'midnight', child: Text('Midnight — Modern')),
+            DropdownMenuItem(value: 'blush', child: Text('Blush — Romantic')),
+            DropdownMenuItem(value: 'emerald', child: Text('Emerald — Botanical')),
+            DropdownMenuItem(value: 'champagne', child: Text('Champagne — Luxury')),
+          ],
+          onChanged: _saving ? null : (value) { if (value != null) setState(() => _theme = value); },
+        ),
+        const SizedBox(height: 8),
+        _ThemePreview(theme: _theme),
         const SizedBox(height: 8),
         Row(children: [Expanded(child: Text(_logoPath.text.isEmpty ? 'No event logo selected' : _logoPath.text.split('/').last, overflow: TextOverflow.ellipsis)), TextButton.icon(onPressed: _saving ? null : _pickLogo, icon: const Icon(Icons.upload_file), label: const Text('Upload logo'))]),
         const Text('Leave text fields blank to use the default kiosk copy.', style: TextStyle(fontSize: 12)),

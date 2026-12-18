@@ -12,11 +12,12 @@ import '../../data/templates/drift_template_repository.dart';
 import '../../domain/camera/camera_driver.dart';
 import '../../domain/events/event_repository.dart';
 import '../../domain/printing/printer_adapter.dart';
+import '../../domain/printing/print_queue_manager.dart';
 import '../../domain/processing/template_composition_service.dart';
 import '../../domain/settings/app_settings.dart';
 import '../../domain/templates/template_repository.dart';
 import '../../hardware/camera/mobile_camera_driver.dart';
-import '../../hardware/printing/unconfigured_printer_adapter.dart';
+import '../../hardware/printing/android_os_spooler_printer_adapter.dart';
 import '../../hardware/sharing/local_share_server.dart';
 
 final studioLoggerProvider = Provider<StudioLogger>((ref) {
@@ -72,7 +73,7 @@ final cameraDriverProvider = Provider<CameraDriver>((ref) {
 });
 
 final printerAdapterProvider = Provider<PrinterAdapter>((ref) {
-  final adapter = UnconfiguredPrinterAdapter();
+  final adapter = AndroidOsSpoolerPrinterAdapter();
   ref.onDispose(adapter.dispose);
   return adapter;
 });
@@ -91,4 +92,12 @@ final localShareServerProvider = Provider<LocalShareServer>((ref) {
   );
   ref.onDispose(server.dispose);
   return server;
+});
+
+final printQueueManagerProvider = Provider<PrintQueueManager>((ref) {
+  return PrintQueueManager(
+    database: ref.watch(studioDatabaseProvider),
+    storage: ref.watch(mediaStorageServiceProvider),
+    adapter: ref.watch(printerAdapterProvider),
+  );
 });

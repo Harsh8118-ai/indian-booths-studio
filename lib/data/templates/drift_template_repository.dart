@@ -114,7 +114,7 @@ class DriftTemplateRepository implements TemplateRepository {
         ),
       );
     }).toList(growable: false);
-    final rawOverlays = (document['overlays'] as List<dynamic>? ?? const []);
+    final rawOverlays = (document['overlays'] as List<dynamic>? ?? const <dynamic>[]);
     final overlays = rawOverlays.map((raw) {
       final map = raw as Map<String, dynamic>;
       return TemplateOverlayLayer(

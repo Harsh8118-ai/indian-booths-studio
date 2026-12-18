@@ -15,6 +15,7 @@ import '../../../core/design_system/app_spacing.dart';
 import '../../../domain/camera/camera_driver.dart';
 import '../../../domain/events/event_models.dart';
 import '../../../domain/printing/printer_adapter.dart';
+import '../../../data/printing/printer_profile_repository.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../../shared/widgets/studio_button.dart';
 import '../../../shared/widgets/studio_card.dart';
@@ -1197,7 +1198,7 @@ class _GalleryTab extends ConsumerWidget {
     }
 
     final sessions = ref.watch(_gallerySessionsProvider(event.id));
-    final recoverySessions = sessions.valueOrNull?.where((item) => item.state == 'interrupted').toList() ?? const <_GallerySession>[];
+    final recoverySessions = sessions.asData?.value.where((item) => item.state == 'interrupted').toList() ?? const <_GallerySession>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1250,9 +1251,17 @@ class _GalleryTab extends ConsumerWidget {
                       ],
                     ));
                     if (confirm != true) return;
-                    final changed = await ref.read(studioDatabaseProvider).customStatement(
+                    final db = ref.read(studioDatabaseProvider);
+                    final changed = await db.customUpdate(
                       'UPDATE sessions SET state = ?, approved_for_slideshow = 0, updated_at = ? WHERE id = ? AND event_id = ? AND state = ?',
-                      ['abandoned', DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000, item.id, event.id, 'interrupted'],
+                      variables: [
+                        Variable.withString('abandoned'),
+                        Variable.withInt(DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000),
+                        Variable.withString(item.id),
+                        Variable.withString(event.id),
+                        Variable.withString('interrupted'),
+                      ],
+                      updates: {db.sessions},
                     );
                     if (changed == 1) ref.invalidate(_gallerySessionsProvider(event.id));
                   },
@@ -1576,9 +1585,20 @@ class _GallerySessionCard extends ConsumerWidget {
                 OutlinedButton.icon(
                   onPressed: session.compositionPath == null || session.mediaIssues > 0 ? null : () async {
                     final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
-                    final changed = await ref.read(studioDatabaseProvider).customStatement(
+                    final db = ref.read(studioDatabaseProvider);
+                    final changed = await db.customUpdate(
                       'UPDATE sessions SET state = ?, completed_at = ?, updated_at = ? WHERE id = ? AND event_id = ? AND state IN (?, ?, ?)',
-                      ['completed', now, now, session.id, eventId, 'reviewing', 'completed', 'interrupted'],
+                      variables: [
+                        Variable.withString('completed'),
+                        Variable.withInt(now),
+                        Variable.withInt(now),
+                        Variable.withString(session.id),
+                        Variable.withString(eventId),
+                        Variable.withString('reviewing'),
+                        Variable.withString('completed'),
+                        Variable.withString('interrupted'),
+                      ],
+                      updates: {db.sessions},
                     );
                     if (changed == 1) onChanged();
                   },
@@ -1587,9 +1607,18 @@ class _GallerySessionCard extends ConsumerWidget {
                 ),
                 FilledButton.tonalIcon(
                   onPressed: session.compositionPath == null || session.mediaIssues > 0 || session.state == 'interrupted' || session.state == 'abandoned' ? null : () async {
-                    final changed = await ref.read(studioDatabaseProvider).customStatement(
+                    final db = ref.read(studioDatabaseProvider);
+                    final changed = await db.customUpdate(
                       'UPDATE sessions SET approved_for_slideshow = ?, updated_at = ? WHERE id = ? AND event_id = ? AND state IN (?, ?)',
-                      [!session.approved, DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000, session.id, eventId, 'reviewing', 'completed'],
+                      variables: [
+                        Variable.withBool(!session.approved),
+                        Variable.withInt(DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000),
+                        Variable.withString(session.id),
+                        Variable.withString(eventId),
+                        Variable.withString('reviewing'),
+                        Variable.withString('completed'),
+                      ],
+                      updates: {db.sessions},
                     );
                     if (changed == 1) onChanged();
                   },

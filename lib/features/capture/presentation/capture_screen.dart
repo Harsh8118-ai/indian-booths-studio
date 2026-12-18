@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
+import 'package:drift/drift.dart' show Variable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -166,9 +167,16 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         if (await file.exists()) compositionAbsolute = file.path;
       }
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
-      final transitioned = await db.customStatement(
+      final transitioned = await db.customUpdate(
         'UPDATE sessions SET state = ?, completed_at = NULL, approved_for_slideshow = 0, updated_at = ? WHERE id = ? AND event_id = ? AND state = ?',
-        ['capturing', now, requestedId, event.id, 'interrupted'],
+        variables: [
+          Variable.withString('capturing'),
+          Variable.withInt(now),
+          Variable.withString(requestedId),
+          Variable.withString(event.id),
+          Variable.withString('interrupted'),
+        ],
+        updates: {db.sessions},
       );
       if (transitioned != 1) throw StateError('This session changed while it was being restored. Refresh the Gallery and try again.');
       if (!mounted) return;
@@ -319,9 +327,19 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         bytes: bytes,
       );
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
-      final updated = await ref.read(studioDatabaseProvider).customStatement(
+      final db = ref.read(studioDatabaseProvider);
+      final updated = await db.customUpdate(
         'UPDATE sessions SET final_composition_path = ?, state = ?, completed_at = ?, updated_at = ? WHERE id = ? AND event_id = ? AND state = ?',
-        [stored.relativePath, 'reviewing', now, now, sessionId, event.id, 'capturing'],
+        variables: [
+          Variable.withString(stored.relativePath),
+          Variable.withString('reviewing'),
+          Variable.withInt(now),
+          Variable.withInt(now),
+          Variable.withString(sessionId),
+          Variable.withString(event.id),
+          Variable.withString('capturing'),
+        ],
+        updates: {db.sessions},
       );
       if (updated != 1) throw StateError('The session changed before its composition could be saved.');
       if (mounted) setState(() { _compositionPath = stored.absolutePath; _compositionRelativePath = stored.relativePath; _originalCompositionPath = stored.absolutePath; });
@@ -338,9 +356,19 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
       final eventId = ref.read(eventControllerProvider).activeEvent?.id;
       if (eventId == null) throw StateError('The active event is unavailable.');
-      final updated = await ref.read(studioDatabaseProvider).customStatement(
+      final db = ref.read(studioDatabaseProvider);
+      final updated = await db.customUpdate(
         'UPDATE sessions SET state = ?, completed_at = ?, updated_at = ? WHERE id = ? AND event_id = ? AND state IN (?, ?)',
-        ['completed', now, now, _sessionId, eventId, 'reviewing', 'completed'],
+        variables: [
+          Variable.withString('completed'),
+          Variable.withInt(now),
+          Variable.withInt(now),
+          Variable.withString(_sessionId!),
+          Variable.withString(eventId),
+          Variable.withString('reviewing'),
+          Variable.withString('completed'),
+        ],
+        updates: {db.sessions},
       );
       if (updated != 1) throw StateError('The session could not be completed because its state changed.');
     }
@@ -371,9 +399,18 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
       final eventId = ref.read(eventControllerProvider).activeEvent?.id;
       if (eventId == null) throw StateError('The active event is unavailable.');
-      final updated = await ref.read(studioDatabaseProvider).customStatement(
+      final db = ref.read(studioDatabaseProvider);
+      final updated = await db.customUpdate(
         'UPDATE sessions SET state = ?, updated_at = ? WHERE id = ? AND event_id = ? AND state IN (?, ?)',
-        ['interrupted', now, _sessionId, eventId, 'capturing', 'reviewing'],
+        variables: [
+          Variable.withString('interrupted'),
+          Variable.withInt(now),
+          Variable.withString(_sessionId!),
+          Variable.withString(eventId),
+          Variable.withString('capturing'),
+          Variable.withString('reviewing'),
+        ],
+        updates: {db.sessions},
       );
       if (updated != 1) throw StateError('The session state changed before it could be safely interrupted.');
     }
@@ -479,9 +516,16 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
             throw StateError('This capture session is no longer active.');
           }
           if (isRetake) {
-            final replaced = await db.customStatement(
+            final replaced = await db.customUpdate(
               'UPDATE captures SET is_selected = 0, updated_at = ? WHERE id = ? AND session_id = ? AND event_id = ? AND media_type = ? AND is_selected = 1',
-              [now, oldId, _sessionId, event.id, 'photo'],
+              variables: [
+                Variable.withInt(now),
+                Variable.withString(oldId!),
+                Variable.withString(_sessionId!),
+                Variable.withString(event.id),
+                Variable.withString('photo'),
+              ],
+              updates: {db.captures},
             );
             if (replaced != 1) throw StateError('The photo selected for retake is no longer available.');
           } else {
@@ -615,9 +659,16 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     }
     await db.transaction(() async {
       for (var index = 0; index < _captureIds.length; index++) {
-        final updated = await db.customStatement(
+        final updated = await db.customUpdate(
           'UPDATE captures SET edit_recipe_json = ?, updated_at = ? WHERE id = ? AND session_id = ? AND event_id = ? AND is_selected = 1',
-          [jsonEncode(_guestPhotoRecipes[index].toJson()), now, _captureIds[index], sessionId, event.id],
+          variables: [
+            Variable.withString(jsonEncode(_guestPhotoRecipes[index].toJson())),
+            Variable.withInt(now),
+            Variable.withString(_captureIds[index]),
+            Variable.withString(sessionId),
+            Variable.withString(event.id),
+          ],
+          updates: {db.captures},
         );
         if (updated != 1) throw StateError('A selected photo changed while saving its edit. Please retry.');
       }
@@ -760,9 +811,19 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
       final bytes = await File(result.outputPath).readAsBytes();
       final stored = await storage.writeSessionMediaAtomically(eventId: event.id, sessionId: _sessionId!, folder: SessionMediaFolder.finalOutput, fileName: 'composition_edit_${_uuid.v4()}.jpg', bytes: bytes);
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
-      final updated = await ref.read(studioDatabaseProvider).customStatement(
+      final db = ref.read(studioDatabaseProvider);
+      final updated = await db.customUpdate(
         'UPDATE sessions SET final_composition_path = ?, state = ?, updated_at = ? WHERE id = ? AND event_id = ? AND state IN (?, ?)',
-        [stored.relativePath, 'reviewing', now, _sessionId, event.id, 'reviewing', 'capturing'],
+        variables: [
+          Variable.withString(stored.relativePath),
+          Variable.withString('reviewing'),
+          Variable.withInt(now),
+          Variable.withString(_sessionId!),
+          Variable.withString(event.id),
+          Variable.withString('reviewing'),
+          Variable.withString('capturing'),
+        ],
+        updates: {db.sessions},
       );
       if (updated != 1) throw StateError('The session changed before the edited preview could be saved.');
       if (mounted) setState(() { _compositionPath = stored.absolutePath; _compositionRelativePath = stored.relativePath; });
@@ -811,7 +872,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
           ],
         ));
         if (approved != true) return;
-        await queue.approve(job.id);
+        await queue.approve(job.id, eventId: event.id);
       }
       job = await queue.processNext() ?? job;
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(job.status == PrintJobStatus.needsVerification ? 'Print submitted. Please collect your photo from the attendant.' : job.status == PrintJobStatus.failed ? 'Print could not be submitted. Please ask the booth attendant.' : 'Print request added to the booth queue.')));

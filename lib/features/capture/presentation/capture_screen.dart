@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
@@ -125,13 +126,19 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         throw StateError('The original event template is unavailable or no longer matches this session.');
       }
       final rows = await db.customSelect(
-        'SELECT id, original_path, byte_size, checksum_sha256 FROM captures WHERE session_id = ? AND event_id = ? AND media_type = ? AND is_selected = 1 ORDER BY sequence_index ASC',
+        'SELECT id, original_path, byte_size, checksum_sha256, edit_recipe_json FROM captures WHERE session_id = ? AND event_id = ? AND media_type = ? AND is_selected = 1 ORDER BY sequence_index ASC',
         variables: [Variable.withString(requestedId), Variable.withString(event.id), Variable.withString('photo')],
       ).get();
       if (rows.length >= targetCount) throw StateError('This session already contains its full photo set. Restore it from the Gallery review queue instead.');
+      final retakeRows = await db.customSelect(
+        'SELECT COUNT(*) AS retake_count FROM captures WHERE session_id = ? AND event_id = ? AND is_retaken = 1',
+        variables: [Variable.withString(requestedId), Variable.withString(event.id)],
+      ).getSingle();
+      final restoredRetakeCount = retakeRows.read<int>('retake_count');
       final storage = ref.read(mediaStorageServiceProvider);
       final restoredPhotos = <StoredMediaFile>[];
       final restoredIds = <String>[];
+      final restoredRecipes = <EditRecipe>[];
       for (final row in rows) {
         final relativePath = row.read<String>('original_path');
         final file = await storage.resolveScopedFile(eventId: event.id, relativePath: relativePath);
@@ -143,6 +150,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
           sha256Checksum: row.readNullable<String>('checksum_sha256') ?? '',
         ));
         restoredIds.add(row.read<String>('id'));
+        restoredRecipes.add(_decodeEditRecipe(row.readNullable<String>('edit_recipe_json')));
       }
       final composition = session.readNullable<String>('final_composition_path');
       String? compositionAbsolute;
@@ -163,7 +171,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         _sessionTargetShotCount = targetCount;
         _photos.addAll(restoredPhotos);
         _captureIds.addAll(restoredIds);
-        _guestPhotoRecipes.addAll(List<EditRecipe>.filled(restoredPhotos.length, const EditRecipe()));
+        _guestPhotoRecipes.addAll(restoredRecipes);
+        _retakesUsed = restoredRetakeCount;
         _selectedGuestPhotoIndex = restoredPhotos.isEmpty ? 0 : restoredPhotos.length - 1;
         _compositionPath = compositionAbsolute;
         _compositionRelativePath = compositionAbsolute == null ? null : composition;
@@ -536,6 +545,39 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   }
   EditRecipe _currentGuestRecipe() => EditRecipe(filterId: _selectedGuestFilter, brightness: _guestBrightness, contrast: _guestContrast, saturation: _guestSaturation, warmth: _guestWarmth);
 
+  EditRecipe _decodeEditRecipe(String? encoded) {
+    if (encoded == null || encoded.isEmpty) return const EditRecipe();
+    try {
+      final value = jsonDecode(encoded);
+      if (value is! Map) return const EditRecipe();
+      return EditRecipe(
+        brightness: (value['brightness'] as num?)?.toDouble() ?? 0,
+        contrast: (value['contrast'] as num?)?.toDouble() ?? 1,
+        saturation: (value['saturation'] as num?)?.toDouble() ?? 1,
+        warmth: (value['warmth'] as num?)?.toDouble() ?? 0,
+        skinSmoothing: (value['skinSmoothing'] as num?)?.toDouble() ?? 0,
+        filterId: value['filterId'] as String? ?? 'none',
+        rotationDegrees: value['rotationDegrees'] as int? ?? 0,
+        mirrorHorizontal: value['mirrorHorizontal'] as bool? ?? false,
+      );
+    } catch (_) {
+      return const EditRecipe();
+    }
+  }
+
+  Future<void> _persistGuestRecipes(StudioEvent event) async {
+    final sessionId = _sessionId;
+    if (sessionId == null) return;
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+    final db = ref.read(studioDatabaseProvider);
+    for (var index = 0; index < _captureIds.length && index < _guestPhotoRecipes.length; index++) {
+      await db.customStatement(
+        'UPDATE captures SET edit_recipe_json = ?, updated_at = ? WHERE id = ? AND session_id = ? AND event_id = ? AND is_selected = 1',
+        [jsonEncode(_guestPhotoRecipes[index].toJson()), now, _captureIds[index], sessionId, event.id],
+      );
+    }
+  }
+
   void _loadGuestRecipe(int index) {
     if (index < 0 || index >= _guestPhotoRecipes.length) return;
     final recipe = _guestPhotoRecipes[index];
@@ -649,6 +691,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     setState(() { _filtering = true; _showBefore = false; });
     final temporaryFiles = <File>[];
     try {
+      await _persistGuestRecipes(event);
       final processor = ref.read(imageProcessorProvider);
       final processedPaths = <String>[];
       for (var index = 0; index < _photos.length; index++) {

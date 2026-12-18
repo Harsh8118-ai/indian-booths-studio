@@ -274,3 +274,12 @@
 - The existing session record is reactivated as capturing, preserving its session ID, original media and print history. New captures continue from the next unfilled slot and composition uses the session's original template and target count.
 - Retakes remain available under the active event's current retake policy. Restored photo edits currently initialize to neutral guest recipes; persistent restoration of guest edit recipes and the retake allowance ledger are follow-up work.
 - Full device-level camera interruption and repeated-resume validation remains part of final verification.
+
+
+### Persistent Guest Edit & Retake Recovery v1 (2026-12-19)
+
+- Guest per-photo edit recipes are now serialized into each selected capture's existing `edit_recipe_json` field whenever the guest regenerates the composition. Original photo bytes remain untouched.
+- Interrupted-session restoration reads each selected capture's saved recipe and restores the guest editor controls to their prior per-photo values.
+- Retake usage is reconstructed from the complete event/session-scoped capture history, counting every capture marked as a retake (including replaced retakes) so restarting the app cannot reset the configured retake allowance.
+- Recipe reads tolerate missing, malformed or older JSON by falling back to a neutral edit recipe; database writes are constrained by capture, session and event IDs and selected state.
+- Remaining recovery work: persist operator/editor-specific derivative metadata consistently, and validate edge cases with repeated retakes, edits and forced process termination on target devices.

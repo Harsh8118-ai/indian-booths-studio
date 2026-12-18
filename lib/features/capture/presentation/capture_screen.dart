@@ -14,6 +14,8 @@ import '../../../domain/camera/camera_driver.dart';
 import '../../../domain/events/event_models.dart';
 import '../../../hardware/camera/mobile_camera_driver.dart';
 import '../../events/application/event_controller.dart';
+import '../../../domain/templates/template_catalog.dart';
+import '../../../domain/templates/template_models.dart';
 
 class CaptureScreen extends ConsumerStatefulWidget {
   const CaptureScreen({super.key});
@@ -35,6 +37,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   bool _connecting = false;
   bool _capturing = false;
   bool _sessionPersisted = false;
+  TemplateDefinition? _sessionTemplate;
+  bool _composing = false;
 
   MobileCameraDriver get _driver => ref.read(mobileCameraDriverProvider);
 
@@ -102,16 +106,48 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     await _connectCamera(preferred: next);
   }
 
+  Future<TemplateDefinition> _resolveTemplate(StudioEvent event) async {
+    final repository = ref.read(templateRepositoryProvider);
+    final items = await repository.listForEvent(event.id);
+    final activeId = await repository.activeTemplateId(event.id);
+    for (final item in items) {
+      if (item.id == activeId &&
+          item.printFormat == event.settings.printFormat &&
+          item.photoSlots.length == event.settings.photosPerSession) {
+        return item;
+      }
+    }
+    final builtin = TemplateCatalog.builtIns(
+      format: event.settings.printFormat,
+      photoCount: event.settings.photosPerSession,
+    ).single;
+    await repository.saveForEvent(event.id, TemplateDefinition(
+      id: builtin.id,
+      name: builtin.name,
+      printFormat: builtin.printFormat,
+      canvasWidthPx: builtin.canvasWidthPx,
+      canvasHeightPx: builtin.canvasHeightPx,
+      dpi: builtin.dpi,
+      photoSlots: builtin.photoSlots,
+      eventId: event.id,
+      isBuiltin: true,
+    ));
+    await repository.setActive(event.id, builtin.id);
+    return builtin;
+  }
+
   Future<void> _ensureSession(StudioEvent event) async {
     if (_sessionPersisted) return;
+    _sessionTemplate ??= await _resolveTemplate(event);
     final db = ref.read(studioDatabaseProvider);
     final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
     await db.customStatement(
       'INSERT INTO sessions (id, event_id, template_id, session_type, target_shot_count, state, final_composition_path, preview_composition_path, approved_for_slideshow, started_at, completed_at, updated_at, recovered_from_crash) '
-      'VALUES (?, ?, NULL, ?, ?, ?, NULL, NULL, 0, ?, NULL, ?, 0)',
+      'VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, 0, ?, NULL, ?, 0)',
       [
         _sessionId,
         event.id,
+        _sessionTemplate?.id,
         event.settings.experienceMode.name,
         event.settings.photosPerSession,
         'capturing',
@@ -120,6 +156,38 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
       ],
     );
     _sessionPersisted = true;
+  }
+
+  Future<void> _composeSession(StudioEvent event) async {
+    final template = _sessionTemplate;
+    final sessionId = _sessionId;
+    if (template == null || sessionId == null || _photos.length != template.photoSlots.length) return;
+    if (mounted) setState(() => _composing = true);
+    final tempPath = p.join(Directory.systemTemp.path, 'ibs_composition_' + _uuid.v4() + '.jpg');
+    try {
+      final result = await ref.read(templateCompositionServiceProvider).compose(
+        template: template,
+        photoPaths: _photos.map((photo) => photo.absolutePath).toList(),
+        outputPath: tempPath,
+      );
+      final bytes = await File(result.outputPath).readAsBytes();
+      final stored = await ref.read(mediaStorageServiceProvider).writeSessionMediaAtomically(
+        eventId: event.id,
+        sessionId: sessionId,
+        folder: SessionMediaFolder.finalOutput,
+        fileName: 'composition_' + sessionId + '.jpg',
+        bytes: bytes,
+      );
+      final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+      await ref.read(studioDatabaseProvider).customStatement(
+        'UPDATE sessions SET final_composition_path = ?, state = ?, completed_at = ?, updated_at = ? WHERE id = ?',
+        [stored.relativePath, 'reviewing', now, now, sessionId],
+      );
+    } finally {
+      final file = File(tempPath);
+      if (await file.exists()) await file.delete();
+      if (mounted) setState(() => _composing = false);
+    }
   }
 
   Future<void> _finishSession() async {
@@ -136,6 +204,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
       _captureIds.clear();
       _sessionId = null;
       _sessionPersisted = false;
+      _sessionTemplate = null;
       _retakesUsed = 0;
       _error = null;
     });
@@ -228,6 +297,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
           _captureIds.add(captureId);
         });
         if (_photos.length >= event.settings.photosPerSession) {
+          await _composeSession(event);
           await db.customStatement(
             'UPDATE sessions SET state = ?, completed_at = ?, updated_at = ? WHERE id = ?',
             ['reviewing', now, now, _sessionId],
@@ -370,6 +440,10 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
                           value: target == 0 ? 0 : _photos.length / target,
                           minHeight: 5,
                         ),
+                        if (_composing) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          const Text('Creating print-ready composition…', style: TextStyle(color: Colors.white70)),
+                        ],
                         const SizedBox(height: AppSpacing.md),
                         Wrap(
                           alignment: WrapAlignment.center,
@@ -395,6 +469,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
                             FilledButton.icon(
                               onPressed: !ready ||
                                       _capturing ||
+                                      _composing ||
                                       _photos.length >= target
                                   ? null
                                   : () => _capture(),

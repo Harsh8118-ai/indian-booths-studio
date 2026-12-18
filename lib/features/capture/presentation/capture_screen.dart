@@ -175,7 +175,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         eventId: event.id,
         sessionId: sessionId,
         folder: SessionMediaFolder.finalOutput,
-        fileName: 'composition_${sessionId}.jpg',
+        fileName: 'composition_$sessionId.jpg',
         bytes: bytes,
       );
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;

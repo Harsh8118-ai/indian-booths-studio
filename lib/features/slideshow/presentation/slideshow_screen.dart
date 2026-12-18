@@ -18,27 +18,55 @@ class SlideshowScreen extends ConsumerStatefulWidget {
 
 class _SlideshowScreenState extends ConsumerState<SlideshowScreen> {
   Timer? _timer;
+  Timer? _refreshTimer;
   int _index = 0;
   bool _paused = false;
+  String? _currentPath;
+  int? _timerIntervalSeconds;
+  int? _timerImageCount;
 
   @override
   void initState() {
     super.initState();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    _refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted) return;
+      final event = ref.read(eventControllerProvider).activeEvent;
+      if (event != null) {
+        ref.invalidate(_approvedSlideshowImagesProvider(event.id));
+      }
+    });
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _refreshTimer?.cancel();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
   void _startTimer(int intervalSeconds, int imageCount) {
+    final interval = intervalSeconds.clamp(2, 60).toInt();
+    if (_paused || imageCount < 2) {
+      _timer?.cancel();
+      _timer = null;
+      _timerIntervalSeconds = null;
+      _timerImageCount = null;
+      return;
+    }
+    if (_timer != null &&
+        _timerIntervalSeconds == interval &&
+        _timerImageCount == imageCount) {
+      return;
+    }
     _timer?.cancel();
-    if (_paused || imageCount < 2) return;
-    _timer = Timer.periodic(Duration(seconds: intervalSeconds.clamp(2, 60).toInt()), (_) {
-      if (mounted) setState(() => _index = (_index + 1) % imageCount);
+    _timerIntervalSeconds = interval;
+    _timerImageCount = imageCount;
+    _timer = Timer.periodic(Duration(seconds: interval), (_) {
+      if (mounted) {
+        setState(() => _index = (_index + 1) % imageCount);
+      }
     });
   }
 
@@ -65,7 +93,18 @@ class _SlideshowScreenState extends ConsumerState<SlideshowScreen> {
             _timer?.cancel();
             return _SlideshowWaiting(eventName: event.name);
           }
-          if (_index >= files.length) _index = 0;
+          final previousPath = _currentPath;
+          if (previousPath != null) {
+            final refreshedIndex = files.indexWhere((file) => file.path == previousPath);
+            if (refreshedIndex >= 0) {
+              _index = refreshedIndex;
+            } else if (_index >= files.length) {
+              _index = 0;
+            }
+          } else if (_index >= files.length) {
+            _index = 0;
+          }
+          _currentPath = files[_index].path;
           _startTimer(settings.slideshowIntervalSeconds, files.length);
           final file = files[_index];
           return Stack(

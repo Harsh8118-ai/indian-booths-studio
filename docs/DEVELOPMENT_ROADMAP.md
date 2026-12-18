@@ -141,3 +141,11 @@
 - Imported assets are validated, limited to 20 MB and 12,000 px per dimension, and atomically stored inside the active event's isolated template workspace.
 - Added event-specific overlay layer metadata management and removal, with changes persisted to the selected template.
 - Initial imported layer is scaled to fit the print canvas; precise positioning, resizing, rotation and live canvas preview are the next overlay editor iteration.
+
+
+### Live Slideshow reliability update (2026-12-18)
+
+- Fixed slideshow timer lifecycle so ordinary widget rebuilds no longer restart the rotation countdown.
+- Added periodic refresh of the active event's approved gallery, allowing newly approved photos and removals to appear while the slideshow is running.
+- Preserves the currently displayed photo across refreshes when it remains approved; safely clamps the index when the gallery shrinks.
+- Refresh polling is cancelled when the slideshow screen is disposed.

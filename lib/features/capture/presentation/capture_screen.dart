@@ -4,6 +4,8 @@ import 'package:camera/camera.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:qr_flutter/qr_flutter.dart';
+import '../../../domain/printing/printer_adapter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../app/providers/studio_providers.dart';
@@ -40,6 +42,10 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   bool _sessionPersisted = false;
   TemplateDefinition? _sessionTemplate;
   bool _composing = false;
+  String? _compositionPath;
+  String? _compositionRelativePath;
+  bool _sharing = false;
+  bool _printing = false;
 
   MobileCameraDriver get _driver => ref.read(mobileCameraDriverProvider);
 
@@ -191,6 +197,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         'UPDATE sessions SET final_composition_path = ?, state = ?, completed_at = ?, updated_at = ? WHERE id = ?',
         [stored.relativePath, 'reviewing', now, now, sessionId],
       );
+      if (mounted) setState(() { _compositionPath = stored.absolutePath; _compositionRelativePath = stored.relativePath; });
     } finally {
       final file = File(tempPath);
       if (await file.exists()) await file.delete();
@@ -213,6 +220,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
       _sessionId = null;
       _sessionPersisted = false;
       _sessionTemplate = null;
+      _compositionPath = null;
+      _compositionRelativePath = null;
       _retakesUsed = 0;
       _error = null;
     });
@@ -327,6 +336,87 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     }
   }
 
+  Widget _buildGuestReview(StudioEvent event) {
+    final settings = event.settings;
+    return SafeArea(child: Center(child: SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: Column(
+        mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.check_circle, color: Colors.green, size: 48),
+          const SizedBox(height: AppSpacing.sm),
+          const Text('Your photos are ready!', style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w700)),
+          const SizedBox(height: AppSpacing.lg),
+          if (_compositionPath != null) ClipRRect(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+            child: Container(color: Colors.white, padding: const EdgeInsets.all(AppSpacing.sm),
+              child: Image.file(File(_compositionPath!), fit: BoxFit.contain, width: double.infinity)),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          SizedBox(height: 84, child: ListView.separated(
+            scrollDirection: Axis.horizontal, itemCount: _photos.length,
+            separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
+            itemBuilder: (context, index) => Image.file(File(_photos[index].absolutePath), width: 84, height: 84, fit: BoxFit.cover),
+          )),
+          const SizedBox(height: AppSpacing.lg),
+          Wrap(alignment: WrapAlignment.center, spacing: AppSpacing.sm, runSpacing: AppSpacing.sm, children: [
+            if (settings.allowRetakes && _retakesUsed < settings.maxRetakes)
+              OutlinedButton.icon(onPressed: _capturing || _printing || _sharing ? null : () => _capture(isRetake: true), icon: const Icon(Icons.refresh), label: const Text('Retake Last Photo')),
+            FilledButton.icon(onPressed: _sharing ? null : () => _shareGuestPhoto(event), icon: const Icon(Icons.qr_code_2), label: Text(_sharing ? 'Preparing QR...' : 'Get Photo QR')),
+            FilledButton.tonalIcon(onPressed: _printing ? null : () => _printGuestPhoto(event), icon: const Icon(Icons.print_outlined), label: Text(_printing ? 'Preparing Print...' : 'Print My Photos')),
+          ]),
+          const SizedBox(height: AppSpacing.md),
+          OutlinedButton.icon(onPressed: _capturing || _printing || _sharing ? null : _finishSession, icon: const Icon(Icons.done_all), label: const Text('Done - Start New Session')),
+        ],
+      )),
+    )));
+  }
+
+  Future<void> _shareGuestPhoto(StudioEvent event) async {
+    if (_sharing || _sessionId == null || _compositionRelativePath == null) return;
+    setState(() => _sharing = true);
+    try {
+      final url = await ref.read(localShareServerProvider).createShare(eventId: event.id, sessionId: _sessionId!, relativeFilePath: _compositionRelativePath!, lifetime: Duration(minutes: event.settings.qrExpiryMinutes.clamp(1, 1440)));
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+        title: const Text('Scan to Get Your Photo'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          QrImageView(data: url, size: 220),
+          const SizedBox(height: AppSpacing.sm),
+          const Text('Connect your phone to the same Wi-Fi network as the photo booth.'),
+          SelectableText(url, textAlign: TextAlign.center),
+          Text('Link expires in ' + event.settings.qrExpiryMinutes.toString() + ' minutes.'),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Close'))],
+      ));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not prepare photo QR: $error')));
+    } finally { if (mounted) setState(() => _sharing = false); }
+  }
+
+  Future<void> _printGuestPhoto(StudioEvent event) async {
+    if (_printing || _sessionId == null || _compositionRelativePath == null) return;
+    setState(() => _printing = true);
+    try {
+      final queue = ref.read(printQueueManagerProvider);
+      var job = await queue.enqueue(eventId: event.id, sessionId: _sessionId!, relativeFilePath: _compositionRelativePath!, format: event.settings.printFormat, copies: event.settings.defaultPrintCopies, approvalMode: event.settings.printApprovalMode);
+      if (job.status == PrintJobStatus.awaitingApproval) {
+        final approved = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+          title: const Text('Confirm Your Print'),
+          content: Text('Print ' + event.settings.defaultPrintCopies.toString() + ' photo copies?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Not now')),
+            FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Approve Print')),
+          ],
+        ));
+        if (approved != true) return;
+        await queue.approve(job.id);
+      }
+      job = await queue.processNext() ?? job;
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(job.status == PrintJobStatus.needsVerification ? 'Print submitted. Please collect your photo from the attendant.' : job.status == PrintJobStatus.failed ? 'Print could not be submitted. Please ask the booth attendant.' : 'Print request added to the booth queue.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not queue print: $error')));
+    } finally { if (mounted) setState(() => _printing = false); }
+  }
   @override
   Widget build(BuildContext context) {
     final event = ref.watch(eventControllerProvider).activeEvent;
@@ -356,7 +446,9 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
                   style: TextStyle(color: Colors.white),
                 ),
               )
-            : Column(
+            : _compositionPath != null && _photos.length >= target
+                ? _buildGuestReview(event)
+                : Column(
                 children: [
                   Expanded(
                     child: Center(

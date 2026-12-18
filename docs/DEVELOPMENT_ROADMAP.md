@@ -187,3 +187,12 @@
 - Added a guest pre-capture instruction screen explaining the capture sequence and providing a clear transition into the camera.
 - Added a dedicated guest route outside the operator-authentication guard; operator tools remain protected.
 - Polished the capture screen with guest-facing pose guidance and clearer completion messaging while preserving the existing event-scoped capture workflow.
+
+
+### Guest Photo Review & Delivery v1 (2026-12-18)
+
+- Added an in-kiosk completion/review screen after the configured photo set is composed, showing the final print composition and captured-frame thumbnails.
+- Added event-configured retake-last action from review; replacement capture regenerates the final composition while preserving the original capture record as unselected.
+- Added guest QR delivery using the event-scoped local share server and configured expiry. Guests are told they must use the booth's Wi-Fi network.
+- Added guest print request flow backed by the durable print queue, including explicit guest approval when the event uses guest-approval mode and clear submission/verification messaging.
+- Added a Done action to close the completed session and return to a fresh capture session.

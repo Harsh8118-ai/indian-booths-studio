@@ -279,7 +279,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
             ClipRRect(borderRadius: BorderRadius.circular(AppSpacing.radiusLg), child: Container(color: Colors.white, padding: const EdgeInsets.all(AppSpacing.sm), child: Image.file(File(_compositionPath!), fit: BoxFit.contain, width: double.infinity))),
           ],
           const SizedBox(height: AppSpacing.xl),
-          FilledButton.icon(onPressed: _returnToWelcome, icon: const Icon(Icons.home_outlined), label: const Text('Return to Welcome Screen')),
+          FilledButton.icon(onPressed: _resetForNextSession, icon: const Icon(Icons.home_outlined), label: const Text('Ready for the Next Guest')),
           const SizedBox(height: AppSpacing.sm),
           const Text('The kiosk will return automatically in 30 seconds.', style: TextStyle(color: Colors.white54, fontSize: 12)),
         ],
@@ -290,6 +290,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   void _resetForNextSession() {
     _completionTimer?.cancel();
     setState(() { _showCompletion = false; _clearSessionState(); });
+    context.go(AppRoutes.welcome);
   }
 
   Future<void> _capture({bool isRetake = false}) async {

@@ -25,7 +25,7 @@ class AndroidOsSpoolerPrinterAdapter implements PrinterAdapter {
     if (!await source.exists()) throw FileSystemException('Print source image does not exist', source.path);
     _emit(PrinterConnectionStatus.printing, 'Preparing print document.');
     final image = pw.MemoryImage(await source.readAsBytes());
-    final width = job.format.widthPx / 300 * PdfPageFormat.pointsPerInch;
+    final width = job.format.widthPx / 300 * 72;
     final height = job.format.heightPx / 300 * PdfPageFormat.pointsPerInch;
     final document = pw.Document();
     for (var i = 0; i < job.copies; i++) { document.addPage(pw.Page(pageFormat: PdfPageFormat(width, height), margin: pw.EdgeInsets.zero, build: (_) => pw.Center(child: pw.Image(image, fit: pw.BoxFit.contain)))); }
@@ -34,7 +34,7 @@ class AndroidOsSpoolerPrinterAdapter implements PrinterAdapter {
       if (!submitted) { _emit(PrinterConnectionStatus.ready, 'Print dialog cancelled before submission.'); return PrintJobStatus.cancelled; }
       _emit(PrinterConnectionStatus.ready, 'Sent to Android print service. Verify the physical output; completion telemetry is unavailable.');
       return PrintJobStatus.needsVerification;
-    } catch (error) { _emit(PrinterConnectionStatus.error, 'Print submission failed: ' + error.toString()); rethrow; }
+    } catch (error) { _emit(PrinterConnectionStatus.error, 'Print submission failed: $error'); rethrow; }
   }
   void dispose() { _controller.close(); }
 }

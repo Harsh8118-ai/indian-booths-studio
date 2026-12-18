@@ -323,3 +323,13 @@
 - Added an Android print-service readiness action and surfaced adapter support, supported output formats and hardware completion telemetry limitations.
 - Important boundary: Android's current system print integration still invokes the OS print dialog per job; saved profiles record operator configuration but do not claim direct printer pairing, discovery, cut control or hardware status telemetry. Vendor SDK integration remains a separate phase.
 - Build, analyzer and tests remain deferred to the final verification pass.
+
+
+### Event Operations & Session Analytics v1 (2026-12-19)
+
+- Added event-scoped SQL aggregate analytics for total, completed, interrupted, abandoned and active sessions; photo/video captures; retake count; and average duration for completed sessions with valid positive timestamps.
+- Added print outcome and queue counts for completed, failed, cancelled, pending/in-flight, awaiting approval and needs-verification jobs.
+- Added active share-link and recorded download totals, plus lightweight capture metadata integrity warnings.
+- Added an Operator Overview operations panel with session throughput, print outcomes, guest sharing and actionable attention indicators. Analytics are read-only and do not mutate event state.
+- All queries filter by the selected event; capture integrity warning aggregation joins captures to sessions on both session and event identifiers.
+- Build, analyzer and tests remain deferred to the final verification pass.

@@ -21,6 +21,7 @@ import '../../../shared/widgets/studio_card.dart';
 import '../../../shared/widgets/studio_nav_rail.dart';
 import '../../../shared/widgets/studio_status_badge.dart';
 import '../../events/application/event_controller.dart';
+import 'analytics/event_operations_analytics.dart';
 import 'photo_editor_dialog.dart';
 import 'custom_template_dialog.dart';
 import 'overlay_manager_dialog.dart';
@@ -171,7 +172,7 @@ class _OperatorDashboardScreenState
   }
 }
 
-class _OverviewTab extends StatelessWidget {
+class _OverviewTab extends ConsumerWidget {
   const _OverviewTab({
     required this.activeEvent,
     required this.cameraSnapshot,
@@ -189,8 +190,11 @@ class _OverviewTab extends StatelessWidget {
   final VoidCallback onOpenGuestWelcome;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final stats = activeEvent?.statistics ?? const EventStatistics();
+    final analytics = activeEvent == null
+        ? null
+        : ref.watch(eventOperationsAnalyticsProvider(activeEvent!.id));
     final dateText = activeEvent != null
         ? DateFormat.yMMMd().format(activeEvent!.eventDate.toLocal())
         : null;
@@ -276,6 +280,16 @@ class _OverviewTab extends StatelessWidget {
             ),
           ],
         ),
+        if (activeEvent != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          analytics!.when(
+            loading: () => const StudioCard(child: LinearProgressIndicator()),
+            error: (error, stack) => StudioCard(
+              child: Text('Event operations analytics unavailable: $error'),
+            ),
+            data: (data) => _EventOperationsPanel(data: data),
+          ),
+        ],
         const SizedBox(height: AppSpacing.lg),
         LayoutBuilder(
           builder: (context, constraints) {
@@ -357,6 +371,81 @@ class _OverviewTab extends StatelessWidget {
       ],
     );
   }
+}
+
+class _EventOperationsPanel extends StatelessWidget {
+  const _EventOperationsPanel({required this.data});
+  final EventOperationsAnalytics data;
+
+  @override
+  Widget build(BuildContext context) {
+    final average = data.averageCompletedMinutes == null
+        ? '—'
+        : '${data.averageCompletedMinutes!.toStringAsFixed(1)} min';
+    final hasAlerts = data.operationalAlerts > 0 || data.printBacklog > 0;
+    return StudioCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(child: Text('Event Operations', style: Theme.of(context).textTheme.titleMedium)),
+            StudioStatusBadge(
+              label: hasAlerts ? 'ATTENTION REQUIRED' : 'OPERATIONAL',
+              tone: hasAlerts ? StudioBadgeTone.warning : StudioBadgeTone.success,
+            ),
+          ]),
+          const SizedBox(height: AppSpacing.md),
+          Wrap(spacing: AppSpacing.lg, runSpacing: AppSpacing.md, children: [
+            _OperationsValue(label: 'Finished sessions', value: '${data.completedSessions}'),
+            _OperationsValue(label: 'Interrupted', value: '${data.interruptedSessions}'),
+            _OperationsValue(label: 'Abandoned', value: '${data.abandonedSessions}'),
+            _OperationsValue(label: 'In progress', value: '${data.activeSessions}'),
+            _OperationsValue(label: 'Retakes', value: '${data.retakes}'),
+            _OperationsValue(label: 'Avg. completed session', value: average),
+          ]),
+          const Divider(height: AppSpacing.xl),
+          Text('Print outcomes', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: AppSpacing.xs),
+          Text('Completed ${data.printCompleted}  •  Failed ${data.printFailed}  •  Cancelled ${data.printCancelled}'),
+          Text('Queue ${data.printPending}  •  Awaiting approval ${data.printAwaitingApproval}  •  Verify physical output ${data.printNeedsVerification}'),
+          const SizedBox(height: AppSpacing.md),
+          Text('Guest sharing', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: AppSpacing.xs),
+          Text('${data.shareLinks} active share links  •  ${data.shareDownloads} recorded downloads'),
+          if (hasAlerts) ...[
+            const SizedBox(height: AppSpacing.md),
+            Text('Operational attention', style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: AppSpacing.xs),
+            Text([
+              if (data.interruptedSessions > 0) '${data.interruptedSessions} interrupted session(s)',
+              if (data.printFailed > 0) '${data.printFailed} failed print job(s)',
+              if (data.printNeedsVerification > 0) '${data.printNeedsVerification} print job(s) need physical verification',
+              if (data.printBacklog > 0) '${data.printBacklog} print job(s) awaiting action',
+              if (data.integrityWarnings > 0) '${data.integrityWarnings} capture metadata integrity warning(s)',
+            ].join(' • '), style: const TextStyle(color: Colors.deepOrange)),
+          ],
+          const SizedBox(height: AppSpacing.xs),
+          Text('${data.photoCaptures} photo captures • ${data.videoCaptures} video captures • ${data.totalSessions} total sessions',
+              style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+}
+
+class _OperationsValue extends StatelessWidget {
+  const _OperationsValue({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 145,
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(value, style: Theme.of(context).textTheme.titleLarge),
+      Text(label, style: Theme.of(context).textTheme.bodySmall),
+    ]),
+  );
 }
 
 class _MetricCard extends StatelessWidget {

@@ -135,8 +135,14 @@ class _CustomTemplateDialogState extends ConsumerState<CustomTemplateDialog> {
                 hintText: 'e.g. Wedding Signature Layout')),
             const SizedBox(height: AppSpacing.sm),
             Text('Layout style', style: Theme.of(context).textTheme.labelLarge),
-            ..._LayoutStyle.values.map((style) {
-              final title = switch (style) {
+            RadioGroup<_LayoutStyle>(
+              groupValue: _style,
+              onChanged: _saving ? null : (value) {
+                if (value != null) setState(() => _style = value);
+              },
+              child: Column(
+                children: _LayoutStyle.values.map((style) {
+                  final title = switch (style) {
                 _LayoutStyle.balanced => 'Balanced grid',
                 _LayoutStyle.vertical => 'Vertical stack',
                 _LayoutStyle.horizontal => 'Horizontal row',
@@ -148,14 +154,13 @@ class _CustomTemplateDialogState extends ConsumerState<CustomTemplateDialog> {
                 _LayoutStyle.horizontal => 'Photos arranged side by side',
                 _LayoutStyle.hero => 'One large photo with smaller supporting frames',
               };
-              return RadioListTile<_LayoutStyle>(
-                value: style, groupValue: _style,
-                onChanged: _saving ? null : (value) {
-                  if (value != null) setState(() => _style = value);
-                },
-                title: Text(title), subtitle: Text(subtitle),
-                dense: true, contentPadding: EdgeInsets.zero);
-            }),
+                  return RadioListTile<_LayoutStyle>(
+                    value: style,
+                    title: Text(title), subtitle: Text(subtitle),
+                    dense: true, contentPadding: EdgeInsets.zero);
+                }).toList(),
+              ),
+            ),
             const SizedBox(height: AppSpacing.sm),
             Text('${format.label} • $count photo slots • 300 DPI • ${format.widthPx} × ${format.heightPx} px',
               style: Theme.of(context).textTheme.bodySmall),

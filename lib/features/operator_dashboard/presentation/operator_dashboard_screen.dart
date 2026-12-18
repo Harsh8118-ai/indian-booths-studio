@@ -826,7 +826,7 @@ class _GallerySessionCard extends ConsumerWidget {
                 ),
               )
             else
-              Text('Print composition is not available for this session.'),
+              const Text('Print composition is not available for this session.'),
             if (session.photos.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.md),
               SizedBox(
@@ -894,7 +894,7 @@ class _GallerySessionCard extends ConsumerWidget {
                               const SizedBox(height: AppSpacing.xs),
                               SelectableText(url, textAlign: TextAlign.center),
                               const SizedBox(height: AppSpacing.xs),
-                              Text('Link expires in $expiryMinutes minutes.'),
+                              Text('Link expires in ${expiryMinutes.clamp(1, 1440)} minutes.'),
                             ],
                           ),
                           actions: [

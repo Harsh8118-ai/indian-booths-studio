@@ -11,6 +11,7 @@ import '../../../app/providers/studio_providers.dart';
 import '../../../core/storage/media_storage_service.dart';
 import '../../../domain/processing/image_processor.dart';
 import '../../../domain/templates/template_models.dart';
+import '../../../domain/templates/template_overlay_assets.dart';
 
 class PhotoEditorDialog extends ConsumerStatefulWidget {
   const PhotoEditorDialog({
@@ -136,10 +137,16 @@ class _PhotoEditorDialogState extends ConsumerState<PhotoEditorDialog> {
             Directory.systemTemp.path,
             'ibs_recompose_${const Uuid().v4()}.jpg',
           );
+          final overlayPaths = await resolveTemplateOverlayPaths(
+            storage: storage,
+            eventId: widget.eventId,
+            template: template,
+          );
           final composition = await ref.read(templateCompositionServiceProvider).compose(
             template: template,
             photoPaths: photoPaths,
             outputPath: tempPath,
+            overlayAssetPaths: overlayPaths,
           );
           final compositionBytes = await File(composition.outputPath).readAsBytes();
           final revised = await storage.writeSessionMediaAtomically(

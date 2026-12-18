@@ -212,3 +212,12 @@
 - Adjustment sliders update locally while dragging and render a refreshed print composition when released, avoiding expensive image processing on every pointer movement.
 - Added a reset action that restores the neutral recipe and Original look.
 - All adjustments are applied through the existing isolate-based processor to temporary variants; originals remain unchanged and the final composition continues to use the active event template and overlay stack.
+
+
+### Guest Photo Editor Polish v2 (2026-12-18)
+
+- Added per-photo editing: guests can select an individual captured frame and apply its own look, brightness, contrast, saturation and warmth without changing the other frames.
+- Added a before/after composition toggle that switches between the original print composition and the latest edited output.
+- Added selected-frame highlighting and numbering, plus per-photo reset controls. Neutral frames reuse their untouched originals during recomposition to reduce unnecessary image processing.
+- QR delivery now respects the event's QR-sharing setting, and sharing/printing actions remain unavailable during edits or retakes to prevent stale output delivery.
+- Retake flow clears the previous preview references before capture; finishing a session resets guest edit state for the next group.

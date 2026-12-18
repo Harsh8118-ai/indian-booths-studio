@@ -45,6 +45,10 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   bool _composing = false;
   String? _compositionPath;
   String? _compositionRelativePath;
+  String? _originalCompositionPath;
+  final List<EditRecipe> _guestPhotoRecipes = [];
+  int _selectedGuestPhotoIndex = 0;
+  bool _showBefore = false;
   bool _sharing = false;
   bool _printing = false;
   bool _filtering = false;
@@ -204,7 +208,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         'UPDATE sessions SET final_composition_path = ?, state = ?, completed_at = ?, updated_at = ? WHERE id = ?',
         [stored.relativePath, 'reviewing', now, now, sessionId],
       );
-      if (mounted) setState(() { _compositionPath = stored.absolutePath; _compositionRelativePath = stored.relativePath; });
+      if (mounted) setState(() { _compositionPath = stored.absolutePath; _compositionRelativePath = stored.relativePath; _originalCompositionPath = stored.absolutePath; });
     } finally {
       final file = File(tempPath);
       if (await file.exists()) await file.delete();
@@ -229,6 +233,15 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
       _sessionTemplate = null;
       _compositionPath = null;
       _compositionRelativePath = null;
+      _originalCompositionPath = null;
+      _guestPhotoRecipes.clear();
+      _selectedGuestPhotoIndex = 0;
+      _showBefore = false;
+      _selectedGuestFilter = 'none';
+      _guestBrightness = 0;
+      _guestContrast = 1;
+      _guestSaturation = 1;
+      _guestWarmth = 0;
       _retakesUsed = 0;
       _error = null;
     });
@@ -250,6 +263,12 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     setState(() {
       _capturing = true;
       _error = null;
+      if (isRetake) {
+        _compositionPath = null;
+        _compositionRelativePath = null;
+        _originalCompositionPath = null;
+        _showBefore = false;
+      }
     });
     try {
       for (var seconds = event.settings.countdownSeconds; seconds > 0; seconds--) {
@@ -294,6 +313,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
             [now, oldId],
           );
           _photos.removeLast();
+          if (_guestPhotoRecipes.isNotEmpty) _guestPhotoRecipes.removeLast();
           _retakesUsed++;
         }
         await db.customStatement(
@@ -319,6 +339,13 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         setState(() {
           _photos.add(stored);
           _captureIds.add(captureId);
+          _guestPhotoRecipes.add(const EditRecipe());
+          _selectedGuestPhotoIndex = _photos.length - 1;
+          _selectedGuestFilter = 'none';
+          _guestBrightness = 0;
+          _guestContrast = 1;
+          _guestSaturation = 1;
+          _guestWarmth = 0;
         });
         if (_photos.length >= event.settings.photosPerSession) {
           await _composeSession(event);
@@ -353,6 +380,22 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
       Slider(value: value.clamp(min, max), min: min, max: max, onChanged: _filtering ? null : onChanged, onChangeEnd: (_) => onChangeEnd()),
     ]);
   }
+  EditRecipe _currentGuestRecipe() => EditRecipe(filterId: _selectedGuestFilter, brightness: _guestBrightness, contrast: _guestContrast, saturation: _guestSaturation, warmth: _guestWarmth);
+
+  void _loadGuestRecipe(int index) {
+    if (index < 0 || index >= _guestPhotoRecipes.length) return;
+    final recipe = _guestPhotoRecipes[index];
+    setState(() {
+      _selectedGuestPhotoIndex = index;
+      _selectedGuestFilter = recipe.filterId;
+      _guestBrightness = recipe.brightness;
+      _guestContrast = recipe.contrast;
+      _guestSaturation = recipe.saturation;
+      _guestWarmth = recipe.warmth;
+      _showBefore = false;
+    });
+  }
+
   Widget _buildGuestReview(StudioEvent event) {
     final settings = event.settings;
     return SafeArea(child: Center(child: SingleChildScrollView(
@@ -363,13 +406,45 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
           const SizedBox(height: AppSpacing.sm),
           const Text('Your photos are ready!', style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w700)),
           const SizedBox(height: AppSpacing.lg),
-          if (_compositionPath != null) ClipRRect(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-            child: Container(color: Colors.white, padding: const EdgeInsets.all(AppSpacing.sm),
-              child: Image.file(File(_compositionPath!), fit: BoxFit.contain, width: double.infinity)),
-          ),
+          if (_compositionPath != null) ...[
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              const Text('Print preview', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
+              TextButton.icon(
+                onPressed: _filtering || _originalCompositionPath == null ? null : () => setState(() => _showBefore = !_showBefore),
+                icon: Icon(_showBefore ? Icons.visibility : Icons.compare),
+                label: Text(_showBefore ? 'Show edited' : 'Before / after'),
+              ),
+            ]),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+              child: Container(color: Colors.white, padding: const EdgeInsets.all(AppSpacing.sm),
+                child: Image.file(File(_showBefore ? _originalCompositionPath! : _compositionPath!), key: ValueKey(_showBefore ? _originalCompositionPath : _compositionPath), fit: BoxFit.contain, width: double.infinity)),
+            ),
+            if (_showBefore) const Padding(padding: EdgeInsets.only(top: AppSpacing.xs), child: Text('Original composition', style: TextStyle(color: Colors.white54, fontSize: 12))),
+          ],
           const SizedBox(height: AppSpacing.lg),
-          const Align(alignment: Alignment.centerLeft, child: Text('Choose your look', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600))),
+          Align(alignment: Alignment.centerLeft, child: Text('Edit photo ${_selectedGuestPhotoIndex + 1} of ${_photos.length}', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600))),
+          const SizedBox(height: AppSpacing.xs),
+          const Align(alignment: Alignment.centerLeft, child: Text('Select a frame below. Adjustments apply only to that photo.', style: TextStyle(color: Colors.white60, fontSize: 12))),
+          const SizedBox(height: AppSpacing.sm),
+          SizedBox(height: 94, child: ListView.separated(
+            scrollDirection: Axis.horizontal, itemCount: _photos.length,
+            separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
+            itemBuilder: (context, index) => InkWell(
+              onTap: _filtering ? null : () => _loadGuestRecipe(index),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(border: Border.all(color: index == _selectedGuestPhotoIndex ? Colors.white : Colors.transparent, width: 2), borderRadius: BorderRadius.circular(10)),
+                child: ClipRRect(borderRadius: BorderRadius.circular(7), child: Stack(fit: StackFit.expand, children: [
+                  Image.file(File(_photos[index].absolutePath), width: 78, height: 84, fit: BoxFit.cover),
+                  Positioned(left: 4, bottom: 3, child: Container(padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2), decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(4)), child: Text('${index + 1}', style: const TextStyle(color: Colors.white, fontSize: 11)))),
+                ])),
+              ),
+            ),
+          )),
+          const SizedBox(height: AppSpacing.md),
+          const Align(alignment: Alignment.centerLeft, child: Text('Choose your look', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600))),
           const SizedBox(height: AppSpacing.sm),
           if (_filtering) const LinearProgressIndicator(),
           Wrap(spacing: AppSpacing.xs, runSpacing: AppSpacing.xs, children: [
@@ -383,21 +458,16 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
           _buildGuestAdjustment('Saturation', _guestSaturation, 0, 2, (value) => setState(() => _guestSaturation = value), () => _renderGuestEdits(event)),
           _buildGuestAdjustment('Warmth', _guestWarmth, -1, 1, (value) => setState(() => _guestWarmth = value), () => _renderGuestEdits(event)),
           Align(alignment: Alignment.centerRight, child: TextButton.icon(
-            onPressed: _filtering ? null : () { setState(() { _guestBrightness = 0; _guestContrast = 1; _guestSaturation = 1; _guestWarmth = 0; _selectedGuestFilter = 'none'; }); _renderGuestEdits(event); },
-            icon: const Icon(Icons.restart_alt), label: const Text('Reset adjustments'),
+            onPressed: _filtering ? null : () { setState(() { _guestBrightness = 0; _guestContrast = 1; _guestSaturation = 1; _guestWarmth = 0; _selectedGuestFilter = 'none'; _showBefore = false; }); if (_selectedGuestPhotoIndex < _guestPhotoRecipes.length) _guestPhotoRecipes[_selectedGuestPhotoIndex] = const EditRecipe(); _renderGuestEdits(event); },
+            icon: const Icon(Icons.restart_alt), label: const Text('Reset this photo'),
           )),
           const SizedBox(height: AppSpacing.md),
-          SizedBox(height: 84, child: ListView.separated(
-            scrollDirection: Axis.horizontal, itemCount: _photos.length,
-            separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
-            itemBuilder: (context, index) => Image.file(File(_photos[index].absolutePath), width: 84, height: 84, fit: BoxFit.cover),
-          )),
           const SizedBox(height: AppSpacing.lg),
           Wrap(alignment: WrapAlignment.center, spacing: AppSpacing.sm, runSpacing: AppSpacing.sm, children: [
             if (settings.allowRetakes && _retakesUsed < settings.maxRetakes)
               OutlinedButton.icon(onPressed: _capturing || _printing || _sharing ? null : () => _capture(isRetake: true), icon: const Icon(Icons.refresh), label: const Text('Retake Last Photo')),
-            FilledButton.icon(onPressed: _sharing || _filtering ? null : () => _shareGuestPhoto(event), icon: const Icon(Icons.qr_code_2), label: Text(_sharing ? 'Preparing QR...' : 'Get Photo QR')),
-            FilledButton.tonalIcon(onPressed: _printing || _filtering ? null : () => _printGuestPhoto(event), icon: const Icon(Icons.print_outlined), label: Text(_printing ? 'Preparing Print...' : 'Print My Photos')),
+            if (settings.qrSharingEnabled) FilledButton.icon(onPressed: _sharing || _filtering || _capturing ? null : () => _shareGuestPhoto(event), icon: const Icon(Icons.qr_code_2), label: Text(_sharing ? 'Preparing QR...' : 'Get Photo QR')),
+            FilledButton.tonalIcon(onPressed: _printing || _filtering || _capturing ? null : () => _printGuestPhoto(event), icon: const Icon(Icons.print_outlined), label: Text(_printing ? 'Preparing Print...' : 'Print My Photos')),
           ]),
           const SizedBox(height: AppSpacing.md),
           OutlinedButton.icon(onPressed: _capturing || _printing || _sharing || _filtering ? null : _finishSession, icon: const Icon(Icons.done_all), label: const Text('Done - Start New Session')),
@@ -407,26 +477,37 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   }
 
   Future<void> _applyGuestFilter(StudioEvent event, String filterId) async {
-    if (_filtering) return;
-    setState(() => _selectedGuestFilter = filterId);
+    if (_filtering || _selectedGuestPhotoIndex >= _guestPhotoRecipes.length) return;
+    _selectedGuestFilter = filterId;
+    _guestPhotoRecipes[_selectedGuestPhotoIndex] = _currentGuestRecipe();
+    setState(() => _showBefore = false);
     await _renderGuestEdits(event);
   }
 
   Future<void> _renderGuestEdits(StudioEvent event) async {
     if (_filtering || _sessionId == null || _sessionTemplate == null) return;
-    setState(() => _filtering = true);
+    if (_guestPhotoRecipes.length != _photos.length) {
+      _guestPhotoRecipes
+        ..clear()
+        ..addAll(List<EditRecipe>.filled(_photos.length, const EditRecipe()));
+    }
+    _guestPhotoRecipes[_selectedGuestPhotoIndex] = _currentGuestRecipe();
+    setState(() { _filtering = true; _showBefore = false; });
     final temporaryFiles = <File>[];
     try {
       final processor = ref.read(imageProcessorProvider);
       final processedPaths = <String>[];
-      for (final photo in _photos) {
+      for (var index = 0; index < _photos.length; index++) {
+        final photo = _photos[index];
+        final recipe = _guestPhotoRecipes[index];
+        final isNeutral = recipe.filterId == 'none' && recipe.brightness == 0 && recipe.contrast == 1 && recipe.saturation == 1 && recipe.warmth == 0;
+        if (isNeutral) {
+          processedPaths.add(photo.absolutePath);
+          continue;
+        }
         final tempPath = p.join(Directory.systemTemp.path, 'ibs_guest_edit_${_uuid.v4()}.jpg');
         temporaryFiles.add(File(tempPath));
-        processedPaths.add(await processor.applyRecipe(
-          originalFilePath: photo.absolutePath,
-          outputFilePath: tempPath,
-          recipe: EditRecipe(filterId: _selectedGuestFilter, brightness: _guestBrightness, contrast: _guestContrast, saturation: _guestSaturation, warmth: _guestWarmth),
-        ));
+        processedPaths.add(await processor.applyRecipe(originalFilePath: photo.absolutePath, outputFilePath: tempPath, recipe: recipe));
       }
       final tempComposition = p.join(Directory.systemTemp.path, 'ibs_guest_composition_${_uuid.v4()}.jpg');
       temporaryFiles.add(File(tempComposition));
@@ -446,7 +527,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     }
   }
   Future<void> _shareGuestPhoto(StudioEvent event) async {
-    if (_sharing || _sessionId == null || _compositionRelativePath == null) return;
+    if (_sharing || _filtering || !event.settings.qrSharingEnabled || _sessionId == null || _compositionRelativePath == null) return;
     setState(() => _sharing = true);
     try {
       final url = await ref.read(localShareServerProvider).createShare(eventId: event.id, sessionId: _sessionId!, relativeFilePath: _compositionRelativePath!, lifetime: Duration(minutes: event.settings.qrExpiryMinutes.clamp(1, 1440)));
@@ -468,7 +549,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   }
 
   Future<void> _printGuestPhoto(StudioEvent event) async {
-    if (_printing || _sessionId == null || _compositionRelativePath == null) return;
+    if (_printing || _filtering || _sessionId == null || _compositionRelativePath == null) return;
     setState(() => _printing = true);
     try {
       final queue = ref.read(printQueueManagerProvider);

@@ -245,11 +245,11 @@ class DriftEventRepository implements EventRepository {
     for (final event in pending) {
       try {
         await _finishEventDeletion(event.id);
-        _logger.info('Events', 'Recovered interrupted deletion for event ' + event.id + '.');
+        _logger.info('Events', 'Recovered interrupted deletion for event ${event.id}.');
       } catch (error, stackTrace) {
         _logger.error(
           'Events',
-          'Could not finish deletion for event ' + event.id + '; it will retry on next startup.',
+          'Could not finish deletion for event ${event.id}; it will retry on next startup.',
           error: error,
           stackTrace: stackTrace,
         );

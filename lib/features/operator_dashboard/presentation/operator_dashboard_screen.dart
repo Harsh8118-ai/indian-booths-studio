@@ -1086,12 +1086,8 @@ class _GalleryTab extends ConsumerWidget {
               for (final item in recoverySessions)
                 _RecoverySessionTile(
                   session: item,
-                  onRestore: item.compositionPath == null ? null : () async {
-                    await ref.read(studioDatabaseProvider).customStatement(
-                      'UPDATE sessions SET state = ?, approved_for_slideshow = 0, updated_at = ? WHERE id = ? AND event_id = ? AND state = ?',
-                      ['reviewing', DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000, item.id, event.id, 'interrupted'],
-                    );
-                    ref.invalidate(_gallerySessionsProvider(event.id));
+                  onRestore: () {
+                    context.go('${AppRoutes.operatorCapture}?resumeSession=${Uri.encodeComponent(item.id)}');
                   },
                   onArchive: () async {
                     final confirm = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
@@ -1257,10 +1253,10 @@ class _RecoverySessionTile extends StatelessWidget {
         ],
         const SizedBox(height: AppSpacing.sm),
         if (session.compositionPath == null)
-          const Text('No final composition exists. Originals are preserved, but automatic in-place capture resume is not available yet.', style: TextStyle(fontSize: 12)),
+          const Text('No final composition exists. Resume will continue from the next missing photo; saved originals are retained.', style: TextStyle(fontSize: 12)),
         Wrap(spacing: AppSpacing.sm, children: [
           if (onRestore != null)
-            FilledButton.tonalIcon(onPressed: onRestore, icon: const Icon(Icons.restore), label: const Text('Restore to Review')),
+            FilledButton.tonalIcon(onPressed: onRestore, icon: const Icon(Icons.play_arrow), label: const Text('Resume Session')),
           OutlinedButton.icon(onPressed: onArchive, icon: const Icon(Icons.archive_outlined), label: const Text('Archive Record')),
         ]),
       ]),

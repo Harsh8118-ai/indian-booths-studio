@@ -264,3 +264,13 @@
 - Sessions with a saved final composition can be restored to the operator review queue. Restoration clears slideshow approval to prevent interrupted content from being presented automatically.
 - Incomplete sessions without a final composition can be archived as abandoned without deleting original media. The UI explicitly explains that automatic in-place camera resume is not yet supported for partial sessions.
 - All recovery state updates include both event ownership and current interrupted state in their SQL predicates to avoid cross-event or stale-state updates.
+
+
+### Interrupted Session Resume v1 (2026-12-18)
+
+- Added a protected Capture Studio resume entry point from the event Gallery recovery panel.
+- Resume validates the requested session against the currently active event and requires the original event-owned template and matching target shot count.
+- Selected original captures are rehydrated in sequence from event-scoped paths; missing originals or template mismatches stop the restore with a visible error rather than silently starting a different session.
+- The existing session record is reactivated as capturing, preserving its session ID, original media and print history. New captures continue from the next unfilled slot and composition uses the session's original template and target count.
+- Retakes remain available under the active event's current retake policy. Restored photo edits currently initialize to neutral guest recipes; persistent restoration of guest edit recipes and the retake allowance ledger are follow-up work.
+- Full device-level camera interruption and repeated-resume validation remains part of final verification.

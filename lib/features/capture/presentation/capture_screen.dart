@@ -38,6 +38,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   final List<String> _captureIds = [];
   CameraDeviceInfo? _selectedCamera;
   String? _sessionId;
+  int? _sessionTargetShotCount;
+  bool _restoringSession = false;
   String? _error;
   int _countdown = 0;
   int _retakesUsed = 0;
@@ -69,7 +71,10 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _connectCamera());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _restoreRequestedSession();
+      if (mounted) await _connectCamera();
+    });
   }
 
   @override
@@ -89,6 +94,86 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     _completionTimer?.cancel();
     _driver.disconnect();
     super.dispose();
+  }
+
+  Future<void> _restoreRequestedSession() async {
+    final requestedId = GoRouterState.of(context).uri.queryParameters['resumeSession'];
+    if (requestedId == null || requestedId.isEmpty) return;
+    final event = ref.read(eventControllerProvider).activeEvent;
+    if (event == null) {
+      if (mounted) setState(() => _error = 'Select the event that owns this session before resuming it.');
+      return;
+    }
+    if (mounted) setState(() { _restoringSession = true; _error = null; });
+    try {
+      final db = ref.read(studioDatabaseProvider);
+      final sessionRows = await db.customSelect(
+        'SELECT id, event_id, template_id, target_shot_count, state, final_composition_path FROM sessions WHERE id = ? AND event_id = ? AND state = ? LIMIT 1',
+        variables: [Variable.withString(requestedId), Variable.withString(event.id), Variable.withString('interrupted')],
+      ).get();
+      if (sessionRows.isEmpty) throw StateError('This interrupted session is no longer available in the active event.');
+      final session = sessionRows.single;
+      final targetCount = session.read<int>('target_shot_count');
+      final templateId = session.readNullable<String>('template_id');
+      if (templateId == null) throw StateError('The original session template is missing. The session cannot be resumed safely.');
+      final templates = await ref.read(templateRepositoryProvider).listForEvent(event.id);
+      TemplateDefinition? template;
+      for (final item in templates) {
+        if (item.id == templateId && item.eventId == event.id) { template = item; break; }
+      }
+      if (template == null || template.photoSlots.length != targetCount) {
+        throw StateError('The original event template is unavailable or no longer matches this session.');
+      }
+      final rows = await db.customSelect(
+        'SELECT id, original_path, byte_size, checksum_sha256 FROM captures WHERE session_id = ? AND event_id = ? AND media_type = ? AND is_selected = 1 ORDER BY sequence_index ASC',
+        variables: [Variable.withString(requestedId), Variable.withString(event.id), Variable.withString('photo')],
+      ).get();
+      if (rows.length >= targetCount) throw StateError('This session already contains its full photo set. Restore it from the Gallery review queue instead.');
+      final storage = ref.read(mediaStorageServiceProvider);
+      final restoredPhotos = <StoredMediaFile>[];
+      final restoredIds = <String>[];
+      for (final row in rows) {
+        final relativePath = row.read<String>('original_path');
+        final file = await storage.resolveScopedFile(eventId: event.id, relativePath: relativePath);
+        if (!await file.exists()) throw StateError('A required original photo is missing: $relativePath');
+        restoredPhotos.add(StoredMediaFile(
+          relativePath: relativePath,
+          absolutePath: file.path,
+          byteSize: row.read<int>('byte_size'),
+          sha256Checksum: row.readNullable<String>('checksum_sha256') ?? '',
+        ));
+        restoredIds.add(row.read<String>('id'));
+      }
+      final composition = session.readNullable<String>('final_composition_path');
+      String? compositionAbsolute;
+      if (composition != null && composition.isNotEmpty) {
+        final file = await storage.resolveScopedFile(eventId: event.id, relativePath: composition);
+        if (await file.exists()) compositionAbsolute = file.path;
+      }
+      final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+      await db.customStatement(
+        'UPDATE sessions SET state = ?, completed_at = NULL, approved_for_slideshow = 0, updated_at = ? WHERE id = ? AND event_id = ? AND state = ?',
+        ['capturing', now, requestedId, event.id, 'interrupted'],
+      );
+      if (!mounted) return;
+      setState(() {
+        _sessionId = requestedId;
+        _sessionPersisted = true;
+        _sessionTemplate = template;
+        _sessionTargetShotCount = targetCount;
+        _photos.addAll(restoredPhotos);
+        _captureIds.addAll(restoredIds);
+        _guestPhotoRecipes.addAll(List<EditRecipe>.filled(restoredPhotos.length, const EditRecipe()));
+        _selectedGuestPhotoIndex = restoredPhotos.isEmpty ? 0 : restoredPhotos.length - 1;
+        _compositionPath = compositionAbsolute;
+        _compositionRelativePath = compositionAbsolute == null ? null : composition;
+        _originalCompositionPath = compositionAbsolute;
+        _restoringSession = false;
+        _error = null;
+      });
+    } catch (error) {
+      if (mounted) setState(() { _restoringSession = false; _error = 'Could not resume session: $error'; });
+    }
   }
 
   Future<void> _connectCamera({CameraDeviceInfo? preferred}) async {
@@ -185,7 +270,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   Future<void> _composeSession(StudioEvent event) async {
     final template = _sessionTemplate;
     final sessionId = _sessionId;
-    if (template == null || sessionId == null || _photos.length != template.photoSlots.length) return;
+    if (template == null || sessionId == null || _photos.length != (_sessionTargetShotCount ?? template.photoSlots.length)) return;
     if (mounted) setState(() => _composing = true);
     final tempPath = p.join(Directory.systemTemp.path, 'ibs_composition_${_uuid.v4()}.jpg');
     try {
@@ -298,7 +383,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     if (event == null || _capturing || _connecting || _selectedCamera == null) {
       return;
     }
-    if (!isRetake && _photos.length >= event.settings.photosPerSession) return;
+    final targetCount = _sessionTargetShotCount ?? event.settings.photosPerSession;
+    if (!isRetake && _photos.length >= targetCount) return;
     if (isRetake &&
         (!event.settings.allowRetakes ||
             _retakesUsed >= event.settings.maxRetakes ||
@@ -393,7 +479,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
           _guestSaturation = 1;
           _guestWarmth = 0;
         });
-        if (_photos.length >= event.settings.photosPerSession) {
+        if (_photos.length >= targetCount) {
           await _composeSession(event);
           await db.customStatement(
             'UPDATE sessions SET state = ?, completed_at = ?, updated_at = ? WHERE id = ?',
@@ -420,6 +506,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     _photos.clear();
     _captureIds.clear();
     _sessionId = null;
+    _sessionTargetShotCount = null;
     _sessionPersisted = false;
     _sessionTemplate = null;
     _compositionPath = null;
@@ -643,7 +730,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   Widget build(BuildContext context) {
     final event = ref.watch(eventControllerProvider).activeEvent;
     final cameraController = _driver.previewController;
-    final target = event?.settings.photosPerSession ?? 0;
+    final target = _sessionTargetShotCount ?? event?.settings.photosPerSession ?? 0;
     final ready = cameraController?.value.isInitialized == true;
 
     return Scaffold(
@@ -652,7 +739,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         backgroundColor: AppColors.charcoalInk,
         foregroundColor: Colors.white,
         leading: IconButton(tooltip: 'Leave guest session', onPressed: _showCompletion ? _returnToWelcome : _leaveCaptureSafely, icon: const Icon(Icons.home_outlined)),
-        title: Text(event == null ? 'Photo Capture' : 'Capture • ${event.name}'),
+        title: Text(event == null ? 'Photo Capture' : (_sessionId == null ? 'Capture • ${event.name}' : 'Resume Session • ${event.name}')),
         actions: [
           IconButton(
             tooltip: 'Switch built-in camera',
@@ -662,7 +749,9 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         ],
       ),
       body: SafeArea(
-        child: event == null
+        child: _restoringSession
+            ? const Center(child: CircularProgressIndicator())
+            : event == null
             ? const Center(
                 child: Text(
                   'Select an active event before starting a capture session.',

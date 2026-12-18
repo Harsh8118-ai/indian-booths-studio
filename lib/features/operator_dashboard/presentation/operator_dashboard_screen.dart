@@ -714,6 +714,7 @@ class _GallerySession {
     required this.targetShotCount,
     required this.approved,
     required this.compositionPath,
+    required this.sharePath,
     required this.photos,
   });
 
@@ -723,6 +724,7 @@ class _GallerySession {
   final int targetShotCount;
   final bool approved;
   final String? compositionPath;
+  final String? sharePath;
   final List<String> photos;
 }
 
@@ -768,6 +770,7 @@ final _gallerySessionsProvider = FutureProvider.family<List<_GallerySession>, St
       targetShotCount: row.read<int>('target_shot_count'),
       approved: row.read<bool>('approved_for_slideshow'),
       compositionPath: compositionFile,
+      sharePath: composition,
       photos: photos,
     ));
   }
@@ -873,8 +876,8 @@ class _GallerySessionCard extends ConsumerWidget {
                       final url = await ref.read(localShareServerProvider).createShare(
                         eventId: eventId,
                         sessionId: session.id,
-                        relativeFilePath: session.compositionPath!,
-                        lifetime: Duration(minutes: expiryMinutes.clamp(1, 1440)),
+                        relativeFilePath: session.sharePath!,
+                        lifetime: Duration(minutes: expiryMinutes.clamp(1, 1440).toInt()),
                       );
                       if (!context.mounted) return;
                       await showDialog<void>(

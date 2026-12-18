@@ -24,15 +24,29 @@ class DriftTemplateRepository implements TemplateRepository {
   @override
   Future<void> saveForEvent(String eventId, TemplateDefinition template) async {
     final now = DateTime.now().toUtc();
-    final slots = jsonEncode(template.photoSlots.map((slot) => {
-      'slotIndex': slot.slotIndex,
-      'xPx': slot.xPx,
-      'yPx': slot.yPx,
-      'widthPx': slot.widthPx,
-      'heightPx': slot.heightPx,
-      'rotationDegrees': slot.rotationDegrees,
-      'fitMode': slot.fitMode.name,
-    }).toList());
+    final templateJson = jsonEncode({
+      'slots': template.photoSlots.map((slot) => {
+        'slotIndex': slot.slotIndex,
+        'xPx': slot.xPx,
+        'yPx': slot.yPx,
+        'widthPx': slot.widthPx,
+        'heightPx': slot.heightPx,
+        'rotationDegrees': slot.rotationDegrees,
+        'fitMode': slot.fitMode.name,
+      }).toList(),
+      'overlays': template.overlayLayers.map((layer) => {
+        'assetId': layer.assetId,
+        'relativePath': layer.relativePath,
+        'role': layer.role.name,
+        'xPx': layer.xPx,
+        'yPx': layer.yPx,
+        'widthPx': layer.widthPx,
+        'heightPx': layer.heightPx,
+        'opacity': layer.opacity,
+        'rotationDegrees': layer.rotationDegrees,
+        'zIndex': layer.zIndex,
+      }).toList(),
+    });
     await _database.into(_database.templates).insertOnConflictUpdate(
       TemplatesCompanion.insert(
         id: template.id,
@@ -43,7 +57,7 @@ class DriftTemplateRepository implements TemplateRepository {
         canvasWidthPx: template.canvasWidthPx,
         canvasHeightPx: template.canvasHeightPx,
         dpi: Value(template.dpi),
-        slotsJson: slots,
+        slotsJson: templateJson,
         isActive: const Value(false),
         createdAt: now,
         updatedAt: now,
@@ -79,7 +93,12 @@ class DriftTemplateRepository implements TemplateRepository {
   }
 
   TemplateDefinition _fromRow(Template row) {
-    final rawSlots = jsonDecode(row.slotsJson) as List<dynamic>;
+    final decoded = jsonDecode(row.slotsJson);
+    // Older database records stored the photo-slot array directly.
+    final Map<String, dynamic> document = decoded is List
+        ? {'slots': decoded, 'overlays': const []}
+        : decoded as Map<String, dynamic>;
+    final rawSlots = document['slots'] as List<dynamic>;
     final slots = rawSlots.map((raw) {
       final map = raw as Map<String, dynamic>;
       return PhotoSlotSpec(
@@ -95,6 +114,25 @@ class DriftTemplateRepository implements TemplateRepository {
         ),
       );
     }).toList(growable: false);
+    final rawOverlays = (document['overlays'] as List<dynamic>? ?? const []);
+    final overlays = rawOverlays.map((raw) {
+      final map = raw as Map<String, dynamic>;
+      return TemplateOverlayLayer(
+        assetId: map['assetId'] as String,
+        relativePath: map['relativePath'] as String,
+        role: OverlayAssetRole.values.firstWhere(
+          (role) => role.name == map['role'],
+          orElse: () => OverlayAssetRole.decorative,
+        ),
+        xPx: map['xPx'] as int,
+        yPx: map['yPx'] as int,
+        widthPx: map['widthPx'] as int,
+        heightPx: map['heightPx'] as int,
+        opacity: (map['opacity'] as num?)?.toDouble() ?? 1,
+        rotationDegrees: (map['rotationDegrees'] as num?)?.toDouble() ?? 0,
+        zIndex: map['zIndex'] as int? ?? 0,
+      );
+    }).toList(growable: false);
     final format = PrintFormat.values.firstWhere(
       (value) => value.name == row.printFormat,
       orElse: () => PrintFormat.standard4x6,
@@ -107,6 +145,7 @@ class DriftTemplateRepository implements TemplateRepository {
       canvasHeightPx: row.canvasHeightPx,
       dpi: row.dpi,
       photoSlots: slots,
+      overlayLayers: overlays,
       eventId: row.eventId,
       isBuiltin: row.sourceType == 'builtin',
     );

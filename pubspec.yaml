@@ -11,6 +11,7 @@ dependencies:
     sdk: flutter
   material_ui: ^1.1.0
   camera: ^0.12.2
+  file_picker: ^10.3.7
   crypto: ^3.0.8
   cryptography: ^2.9.0
   cupertino_icons: ^1.0.8

@@ -133,3 +133,11 @@
 - The compositor now applies transparent PNG overlays in ascending z-order after photo slots. New capture compositions and edited-photo recompositions both resolve and apply the active event's layers.
 - Added tests for transparent overlay compositing and rejection of layers outside the print canvas.
 - Operator-facing asset import, positioning controls, live preview and template overlay management UI remain to be built; the current work establishes the storage, persistence and composition engine.
+
+
+### Overlay Manager v1 (2026-12-18)
+
+- Added operator import of PNG/JPG/WebP image assets for template frames, logos, stickers, decorative elements and sponsor marks.
+- Imported assets are validated, limited to 20 MB and 12,000 px per dimension, and atomically stored inside the active event's isolated template workspace.
+- Added event-specific overlay layer metadata management and removal, with changes persisted to the selected template.
+- Initial imported layer is scaled to fit the print canvas; precise positioning, resizing, rotation and live canvas preview are the next overlay editor iteration.

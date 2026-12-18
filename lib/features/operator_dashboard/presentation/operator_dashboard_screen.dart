@@ -21,6 +21,7 @@ import '../../../shared/widgets/studio_nav_rail.dart';
 import '../../../shared/widgets/studio_status_badge.dart';
 import '../../events/application/event_controller.dart';
 import 'photo_editor_dialog.dart';
+import 'overlay_manager_dialog.dart';
 import '../../operator_auth/application/operator_auth_controller.dart';
 import '../../../domain/templates/template_catalog.dart';
 import '../../../domain/templates/template_models.dart';
@@ -669,6 +670,31 @@ class _TemplatesTab extends ConsumerWidget {
     final activeId = ref.watch(_activeTemplateIdProvider(event.id));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       SectionHeader(title: 'Template Library', subtitle: 'Choose the print layout used for new capture sessions.', trailing: StudioStatusBadge(label: event.settings.printFormat.label, tone: StudioBadgeTone.accent)),
+      const SizedBox(height: AppSpacing.md),
+      FutureBuilder<TemplateDefinition?>(
+        future: _resolveActiveTemplate(ref, event),
+        builder: (context, snapshot) {
+          final template = snapshot.data;
+          return Align(
+            alignment: Alignment.centerLeft,
+            child: StudioButton(
+              label: 'Manage Template Overlays',
+              icon: Icons.layers_outlined,
+              variant: StudioButtonVariant.secondary,
+              onPressed: template == null ? null : () async {
+                final saved = await showDialog<bool>(
+                  context: context,
+                  builder: (_) => OverlayManagerDialog(event: event, template: template),
+                );
+                if (saved == true) {
+                  ref.invalidate(_eventTemplatesProvider(event.id));
+                  ref.invalidate(_activeTemplateIdProvider(event.id));
+                }
+              },
+            ),
+          );
+        },
+      ),
       const SizedBox(height: AppSpacing.lg),
       templates.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -703,6 +729,20 @@ class _TemplatesTab extends ConsumerWidget {
       )
     ]);
   }
+}
+
+Future<TemplateDefinition?> _resolveActiveTemplate(WidgetRef ref, StudioEvent event) async {
+  final repository = ref.read(templateRepositoryProvider);
+  final items = await repository.listForEvent(event.id);
+  final activeId = await repository.activeTemplateId(event.id);
+  for (final item in items) {
+    if (item.id == activeId &&
+        item.printFormat == event.settings.printFormat &&
+        item.photoSlots.length == event.settings.photosPerSession) {
+      return item;
+    }
+  }
+  return null;
 }
 
 final _eventTemplatesProvider = FutureProvider.family((ref, String eventId) => ref.watch(templateRepositoryProvider).listForEvent(eventId));

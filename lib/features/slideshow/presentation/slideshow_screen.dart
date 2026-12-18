@@ -6,8 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers/studio_providers.dart';
-import '../../../core/design_system/app_colors.dart';
-import '../../../domain/events/event_models.dart';
 import '../../events/application/event_controller.dart';
 
 class SlideshowScreen extends ConsumerStatefulWidget {
@@ -38,7 +36,7 @@ class _SlideshowScreenState extends ConsumerState<SlideshowScreen> {
   void _startTimer(int intervalSeconds, int imageCount) {
     _timer?.cancel();
     if (_paused || imageCount < 2) return;
-    _timer = Timer.periodic(Duration(seconds: intervalSeconds.clamp(2, 60)), (_) {
+    _timer = Timer.periodic(Duration(seconds: intervalSeconds.clamp(2, 60).toInt()), (_) {
       if (mounted) setState(() => _index = (_index + 1) % imageCount);
     });
   }

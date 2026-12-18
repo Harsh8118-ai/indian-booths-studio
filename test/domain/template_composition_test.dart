@@ -6,6 +6,8 @@ import 'package:indian_booths_studio/domain/events/event_models.dart';
 import 'package:indian_booths_studio/domain/processing/template_composition_service.dart';
 import 'package:indian_booths_studio/domain/templates/template_catalog.dart';
 import 'package:indian_booths_studio/domain/templates/template_geometry.dart';
+import 'package:indian_booths_studio/domain/templates/template_models.dart';
+import 'package:indian_booths_studio/domain/templates/template_geometry.dart';
 
 void main() {
   group('TemplateCatalog', () {
@@ -61,6 +63,80 @@ void main() {
       expect(result.widthPx, 1200);
       expect(result.heightPx, 1800);
       expect(result.byteSize, greaterThan(0));
+    });
+
+    test('composites semi-transparent overlays above photos', () async {
+      final directory = await Directory.systemTemp.createTemp('ibs-overlay-');
+      addTearDown(() => directory.delete(recursive: true));
+      final photo = img.Image(width: 80, height: 80);
+      img.fill(photo, color: img.ColorRgb8(20, 40, 220));
+      final photoPath = '${directory.path}/photo.png';
+      await File(photoPath).writeAsBytes(img.encodePng(photo));
+
+      final overlay = img.Image(width: 20, height: 20, numChannels: 4);
+      img.fill(overlay, color: img.ColorRgba8(240, 20, 20, 128));
+      final overlayPath = '${directory.path}/overlay.png';
+      await File(overlayPath).writeAsBytes(img.encodePng(overlay));
+
+      final base = TemplateCatalog.builtIns(photoCount: 1).single;
+      final template = TemplateDefinition(
+        id: base.id,
+        name: base.name,
+        printFormat: base.printFormat,
+        canvasWidthPx: base.canvasWidthPx,
+        canvasHeightPx: base.canvasHeightPx,
+        dpi: base.dpi,
+        photoSlots: base.photoSlots,
+        overlayLayers: const [
+          TemplateOverlayLayer(
+            assetId: 'event-logo',
+            relativePath: 'Templates/Overlays/logo.png',
+            role: OverlayAssetRole.logo,
+            xPx: 54,
+            yPx: 54,
+            widthPx: 120,
+            heightPx: 120,
+            opacity: 1,
+            zIndex: 10,
+          ),
+        ],
+      );
+      final outputPath = '${directory.path}/composed.jpg';
+      await const TemplateCompositionService().compose(
+        template: template,
+        photoPaths: [photoPath],
+        outputPath: outputPath,
+        overlayAssetPaths: {'event-logo': overlayPath},
+      );
+      final result = img.decodeImage(await File(outputPath).readAsBytes())!;
+      final pixel = result.getPixel(80, 80);
+      expect(pixel.r, greaterThan(90));
+      expect(pixel.b, greaterThan(70));
+    });
+
+    test('rejects overlay layers outside the print canvas', () {
+      final base = TemplateCatalog.builtIns(photoCount: 1).single;
+      final invalid = TemplateDefinition(
+        id: base.id,
+        name: base.name,
+        printFormat: base.printFormat,
+        canvasWidthPx: base.canvasWidthPx,
+        canvasHeightPx: base.canvasHeightPx,
+        dpi: base.dpi,
+        photoSlots: base.photoSlots,
+        overlayLayers: const [
+          TemplateOverlayLayer(
+            assetId: 'bad',
+            relativePath: 'Templates/Overlays/bad.png',
+            role: OverlayAssetRole.frame,
+            xPx: 1190,
+            yPx: 1790,
+            widthPx: 100,
+            heightPx: 100,
+          ),
+        ],
+      );
+      expect(() => TemplateGeometry.validate(invalid), throwsArgumentError);
     });
 
     test('rejects mismatched photo count', () async {

@@ -16,6 +16,7 @@ import '../../../hardware/camera/mobile_camera_driver.dart';
 import '../../events/application/event_controller.dart';
 import '../../../domain/templates/template_catalog.dart';
 import '../../../domain/templates/template_models.dart';
+import '../../../domain/templates/template_overlay_assets.dart';
 
 class CaptureScreen extends ConsumerStatefulWidget {
   const CaptureScreen({super.key});
@@ -165,10 +166,17 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     if (mounted) setState(() => _composing = true);
     final tempPath = p.join(Directory.systemTemp.path, 'ibs_composition_${_uuid.v4()}.jpg');
     try {
+      final storage = ref.read(mediaStorageServiceProvider);
+      final overlayPaths = await resolveTemplateOverlayPaths(
+        storage: storage,
+        eventId: event.id,
+        template: template,
+      );
       final result = await ref.read(templateCompositionServiceProvider).compose(
         template: template,
         photoPaths: _photos.map((photo) => photo.absolutePath).toList(),
         outputPath: tempPath,
+        overlayAssetPaths: overlayPaths,
       );
       final bytes = await File(result.outputPath).readAsBytes();
       final stored = await ref.read(mediaStorageServiceProvider).writeSessionMediaAtomically(

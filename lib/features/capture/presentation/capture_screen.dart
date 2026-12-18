@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:qr_flutter/qr_flutter.dart';
@@ -10,6 +12,7 @@ import '../../../domain/processing/image_processor.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../app/providers/studio_providers.dart';
+import '../../../app/router/app_router.dart';
 import '../../../core/design_system/app_colors.dart';
 import '../../../core/design_system/app_spacing.dart';
 import '../../../core/storage/media_storage_service.dart';
@@ -57,6 +60,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   double _guestContrast = 1;
   double _guestSaturation = 1;
   double _guestWarmth = 0;
+  bool _showCompletion = false;
+  Timer? _completionTimer;
 
   MobileCameraDriver get _driver => ref.read(mobileCameraDriverProvider);
 
@@ -81,6 +86,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _completionTimer?.cancel();
     _driver.disconnect();
     super.dispose();
   }
@@ -217,6 +223,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   }
 
   Future<void> _finishSession() async {
+    if (_capturing || _composing || _filtering || _printing || _sharing) return;
     if (_sessionPersisted && _sessionId != null) {
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
       await ref.read(studioDatabaseProvider).customStatement(
@@ -225,26 +232,64 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
       );
     }
     if (!mounted) return;
-    setState(() {
-      _photos.clear();
-      _captureIds.clear();
-      _sessionId = null;
-      _sessionPersisted = false;
-      _sessionTemplate = null;
-      _compositionPath = null;
-      _compositionRelativePath = null;
-      _originalCompositionPath = null;
-      _guestPhotoRecipes.clear();
-      _selectedGuestPhotoIndex = 0;
-      _showBefore = false;
-      _selectedGuestFilter = 'none';
-      _guestBrightness = 0;
-      _guestContrast = 1;
-      _guestSaturation = 1;
-      _guestWarmth = 0;
-      _retakesUsed = 0;
-      _error = null;
-    });
+    _completionTimer?.cancel();
+    setState(() => _showCompletion = true);
+    _completionTimer = Timer(const Duration(seconds: 30), _returnToWelcome);
+  }
+
+  void _returnToWelcome() {
+    if (!mounted) return;
+    _completionTimer?.cancel();
+    context.go(AppRoutes.welcome);
+  }
+
+  Future<void> _leaveCaptureSafely() async {
+    if (_capturing || _composing || _filtering || _printing || _sharing) return;
+    final leave = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+      title: const Text('Leave this photo session?'),
+      content: const Text('Your captured originals will be kept. This session will be marked for recovery so the booth attendant can continue it later.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Stay here')),
+        FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Leave session')),
+      ],
+    ));
+    if (leave != true) return;
+    if (_sessionPersisted && _sessionId != null) {
+      final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+      await ref.read(studioDatabaseProvider).customStatement(
+        'UPDATE sessions SET state = ?, updated_at = ? WHERE id = ? AND event_id = ?',
+        ['interrupted', now, _sessionId, ref.read(eventControllerProvider).activeEvent?.id],
+      );
+    }
+    if (mounted) context.go(AppRoutes.welcome);
+  }
+
+  Widget _buildCompletion(StudioEvent event) {
+    return SafeArea(child: Center(child: SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 620), child: Column(
+        mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.check_circle_rounded, color: Color(0xFF83B78C), size: 76),
+          const SizedBox(height: AppSpacing.md),
+          const Text('Thank you!', style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w700)),
+          const SizedBox(height: AppSpacing.sm),
+          const Text('Your photo experience is complete. Your photos have been saved.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 16)),
+          if (_compositionPath != null) ...[
+            const SizedBox(height: AppSpacing.lg),
+            ClipRRect(borderRadius: BorderRadius.circular(AppSpacing.radiusLg), child: Container(color: Colors.white, padding: const EdgeInsets.all(AppSpacing.sm), child: Image.file(File(_compositionPath!), fit: BoxFit.contain, width: double.infinity))),
+          ],
+          const SizedBox(height: AppSpacing.xl),
+          FilledButton.icon(onPressed: _returnToWelcome, icon: const Icon(Icons.home_outlined), label: const Text('Return to Welcome Screen')),
+          const SizedBox(height: AppSpacing.sm),
+          const Text('The kiosk will return automatically in 30 seconds.', style: TextStyle(color: Colors.white54, fontSize: 12)),
+        ],
+      )),
+    )));
+  }
+
+  void _resetForNextSession() {
+    _completionTimer?.cancel();
+    setState(() { _showCompletion = false; _clearSessionState(); });
   }
 
   Future<void> _capture({bool isRetake = false}) async {
@@ -368,6 +413,27 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         });
       }
     }
+  }
+
+  void _clearSessionState() {
+    _photos.clear();
+    _captureIds.clear();
+    _sessionId = null;
+    _sessionPersisted = false;
+    _sessionTemplate = null;
+    _compositionPath = null;
+    _compositionRelativePath = null;
+    _originalCompositionPath = null;
+    _guestPhotoRecipes.clear();
+    _selectedGuestPhotoIndex = 0;
+    _showBefore = false;
+    _selectedGuestFilter = 'none';
+    _guestBrightness = 0;
+    _guestContrast = 1;
+    _guestSaturation = 1;
+    _guestWarmth = 0;
+    _retakesUsed = 0;
+    _error = null;
   }
 
   Widget _buildGuestAdjustment(String label, double value, double min, double max, ValueChanged<double> onChanged, VoidCallback onChangeEnd) {
@@ -584,6 +650,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
       appBar: AppBar(
         backgroundColor: AppColors.charcoalInk,
         foregroundColor: Colors.white,
+        leading: IconButton(tooltip: 'Leave guest session', onPressed: _showCompletion ? _returnToWelcome : _leaveCaptureSafely, icon: const Icon(Icons.home_outlined)),
         title: Text(event == null ? 'Photo Capture' : 'Capture • ${event.name}'),
         actions: [
           IconButton(
@@ -601,7 +668,9 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
                   style: TextStyle(color: Colors.white),
                 ),
               )
-            : _compositionPath != null && _photos.length >= target
+            : _showCompletion
+                ? _buildCompletion(event)
+                : _compositionPath != null && _photos.length >= target
                 ? _buildGuestReview(event)
                 : Column(
                 children: [

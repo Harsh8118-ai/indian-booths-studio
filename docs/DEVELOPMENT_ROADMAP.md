@@ -246,3 +246,12 @@
 - Added a 90-second inactivity return on the static pre-capture instruction screen. Pointer activity resets the countdown; entering camera capture cancels the timer so an active session is never interrupted.
 - Improved the pre-capture step cards, event logo presentation, theme-aware controls and timeout messaging. The timeout currently applies only before capture; capture, editing, printing and QR flows are deliberately excluded from automatic reset.
 - Full kiosk inactivity policy, configurable timeout, and physical touch-device validation remain in the final verification batch.
+
+
+### Guest Session Completion & Recovery UX v1 (2026-12-18)
+
+- Added a dedicated guest completion screen after a session is marked completed. It confirms that photos are saved, shows the final composition, and provides a clear return-to-welcome action with a 30-second automatic return.
+- Session state and photo references are retained while the completion screen is visible; starting a new guest journey is separated from completing the previous session.
+- Added a guarded leave-session action during capture. When an operator/guest leaves a partially completed session, the session is marked interrupted while original captures remain in the event workspace for later recovery.
+- Completion and leave actions are blocked while capture, composition, editing, printing or sharing operations are active, avoiding unsafe state resets during asynchronous work.
+- The existing startup crash-recovery pipeline remains responsible for recovering interrupted sessions; a dedicated operator recovery browser and one-tap resume workflow remain future work.

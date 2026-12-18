@@ -119,6 +119,9 @@ class _PhotoEditorDialogState extends ConsumerState<PhotoEditorDialog> {
           ],
         ).get();
         if (template != null && captureRows.length == template.photoSlots.length) {
+          final previousTemp = File(tempPath!);
+          if (await previousTemp.exists()) await previousTemp.delete();
+          tempPath = null;
           final photoPaths = <String>[];
           for (final row in captureRows) {
             final relative = row.readNullable<String>('edited_path') ??

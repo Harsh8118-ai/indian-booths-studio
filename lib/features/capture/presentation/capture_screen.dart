@@ -126,10 +126,17 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         throw StateError('The original event template is unavailable or no longer matches this session.');
       }
       final rows = await db.customSelect(
-        'SELECT id, original_path, byte_size, checksum_sha256, edit_recipe_json FROM captures WHERE session_id = ? AND event_id = ? AND media_type = ? AND is_selected = 1 ORDER BY sequence_index ASC',
+        'SELECT id, sequence_index, original_path, byte_size, checksum_sha256, edit_recipe_json FROM captures WHERE session_id = ? AND event_id = ? AND media_type = ? AND is_selected = 1 ORDER BY sequence_index ASC',
         variables: [Variable.withString(requestedId), Variable.withString(event.id), Variable.withString('photo')],
       ).get();
-      if (rows.length >= targetCount) throw StateError('This session already contains its full photo set. Restore it from the Gallery review queue instead.');
+      if (targetCount < 1 || rows.length >= targetCount) throw StateError('This session already contains its full photo set. Restore it from the Gallery review queue instead.');
+      final restoredSequences = <int>{};
+      for (var index = 0; index < rows.length; index++) {
+        final sequence = rows[index].read<int>('sequence_index');
+        if (sequence < 0 || sequence >= targetCount || sequence != index || !restoredSequences.add(sequence)) {
+          throw StateError('The saved photo sequence is inconsistent. The session cannot be resumed safely.');
+        }
+      }
       final retakeRows = await db.customSelect(
         'SELECT COUNT(*) AS retake_count FROM captures WHERE session_id = ? AND event_id = ? AND is_retaken = 1',
         variables: [Variable.withString(requestedId), Variable.withString(event.id)],
@@ -159,10 +166,11 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         if (await file.exists()) compositionAbsolute = file.path;
       }
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
-      await db.customStatement(
+      final transitioned = await db.customStatement(
         'UPDATE sessions SET state = ?, completed_at = NULL, approved_for_slideshow = 0, updated_at = ? WHERE id = ? AND event_id = ? AND state = ?',
         ['capturing', now, requestedId, event.id, 'interrupted'],
       );
+      if (transitioned != 1) throw StateError('This session changed while it was being restored. Refresh the Gallery and try again.');
       if (!mounted) return;
       setState(() {
         _sessionId = requestedId;
@@ -257,22 +265,29 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   Future<void> _ensureSession(StudioEvent event) async {
     if (_sessionPersisted) return;
     _sessionTemplate ??= await _resolveTemplate(event);
+    final sessionId = _sessionId;
+    final template = _sessionTemplate;
+    if (sessionId == null || template == null || template.eventId != event.id) {
+      throw StateError('A valid event-owned session template is required before capture.');
+    }
     final db = ref.read(studioDatabaseProvider);
     final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
-    await db.customStatement(
-      'INSERT INTO sessions (id, event_id, template_id, session_type, target_shot_count, state, final_composition_path, preview_composition_path, approved_for_slideshow, started_at, completed_at, updated_at, recovered_from_crash) '
-      'VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, 0, ?, NULL, ?, 0)',
-      [
-        _sessionId,
-        event.id,
-        _sessionTemplate?.id,
-        event.settings.experienceMode.name,
-        event.settings.photosPerSession,
-        'capturing',
-        now,
-        now,
-      ],
-    );
+    await db.transaction(() async {
+      await db.customStatement(
+        'INSERT INTO sessions (id, event_id, template_id, session_type, target_shot_count, state, final_composition_path, preview_composition_path, approved_for_slideshow, started_at, completed_at, updated_at, recovered_from_crash) '
+        'VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, 0, ?, NULL, ?, 0)',
+        [
+          sessionId,
+          event.id,
+          template.id,
+          event.settings.experienceMode.name,
+          event.settings.photosPerSession,
+          'capturing',
+          now,
+          now,
+        ],
+      );
+    });
     _sessionPersisted = true;
   }
 
@@ -304,10 +319,11 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         bytes: bytes,
       );
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
-      await ref.read(studioDatabaseProvider).customStatement(
-        'UPDATE sessions SET final_composition_path = ?, state = ?, completed_at = ?, updated_at = ? WHERE id = ?',
-        [stored.relativePath, 'reviewing', now, now, sessionId],
+      final updated = await ref.read(studioDatabaseProvider).customStatement(
+        'UPDATE sessions SET final_composition_path = ?, state = ?, completed_at = ?, updated_at = ? WHERE id = ? AND event_id = ? AND state = ?',
+        [stored.relativePath, 'reviewing', now, now, sessionId, event.id, 'capturing'],
       );
+      if (updated != 1) throw StateError('The session changed before its composition could be saved.');
       if (mounted) setState(() { _compositionPath = stored.absolutePath; _compositionRelativePath = stored.relativePath; _originalCompositionPath = stored.absolutePath; });
     } finally {
       final file = File(tempPath);
@@ -320,10 +336,13 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     if (_capturing || _composing || _filtering || _printing || _sharing) return;
     if (_sessionPersisted && _sessionId != null) {
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
-      await ref.read(studioDatabaseProvider).customStatement(
-        'UPDATE sessions SET state = ?, completed_at = ?, updated_at = ? WHERE id = ?',
-        ['completed', now, now, _sessionId],
+      final eventId = ref.read(eventControllerProvider).activeEvent?.id;
+      if (eventId == null) throw StateError('The active event is unavailable.');
+      final updated = await ref.read(studioDatabaseProvider).customStatement(
+        'UPDATE sessions SET state = ?, completed_at = ?, updated_at = ? WHERE id = ? AND event_id = ? AND state IN (?, ?)',
+        ['completed', now, now, _sessionId, eventId, 'reviewing', 'completed'],
       );
+      if (updated != 1) throw StateError('The session could not be completed because its state changed.');
     }
     if (!mounted) return;
     _completionTimer?.cancel();
@@ -350,10 +369,13 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     if (leave != true) return;
     if (_sessionPersisted && _sessionId != null) {
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
-      await ref.read(studioDatabaseProvider).customStatement(
-        'UPDATE sessions SET state = ?, updated_at = ? WHERE id = ? AND event_id = ?',
-        ['interrupted', now, _sessionId, ref.read(eventControllerProvider).activeEvent?.id],
+      final eventId = ref.read(eventControllerProvider).activeEvent?.id;
+      if (eventId == null) throw StateError('The active event is unavailable.');
+      final updated = await ref.read(studioDatabaseProvider).customStatement(
+        'UPDATE sessions SET state = ?, updated_at = ? WHERE id = ? AND event_id = ? AND state IN (?, ?)',
+        ['interrupted', now, _sessionId, eventId, 'capturing', 'reviewing'],
       );
+      if (updated != 1) throw StateError('The session state changed before it could be safely interrupted.');
     }
     if (mounted) context.go(AppRoutes.welcome);
   }
@@ -447,36 +469,57 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         final db = ref.read(studioDatabaseProvider);
         final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
         final previewSize = _driver.previewController?.value.previewSize;
-        if (isRetake) {
-          final oldId = _captureIds.removeLast();
+        final oldId = isRetake ? _captureIds.last : null;
+        await db.transaction(() async {
+          final sessionRows = await db.customSelect(
+            'SELECT state, event_id FROM sessions WHERE id = ? AND event_id = ? LIMIT 1',
+            variables: [Variable.withString(_sessionId!), Variable.withString(event.id)],
+          ).get();
+          if (sessionRows.isEmpty || sessionRows.single.read<String>('state') != 'capturing') {
+            throw StateError('This capture session is no longer active.');
+          }
+          if (isRetake) {
+            final replaced = await db.customStatement(
+              'UPDATE captures SET is_selected = 0, updated_at = ? WHERE id = ? AND session_id = ? AND event_id = ? AND media_type = ? AND is_selected = 1',
+              [now, oldId, _sessionId, event.id, 'photo'],
+            );
+            if (replaced != 1) throw StateError('The photo selected for retake is no longer available.');
+          } else {
+            final selectedRows = await db.customSelect(
+              'SELECT COUNT(*) AS selected_count FROM captures WHERE session_id = ? AND event_id = ? AND media_type = ? AND is_selected = 1',
+              variables: [Variable.withString(_sessionId!), Variable.withString(event.id), Variable.withString('photo')],
+            ).getSingle();
+            if (selectedRows.read<int>('selected_count') != sequence) {
+              throw StateError('The photo sequence changed. Please retry this capture.');
+            }
+          }
           await db.customStatement(
-            'UPDATE captures SET is_selected = 0, updated_at = ? WHERE id = ?',
-            [now, oldId],
+            'INSERT INTO captures (id, session_id, event_id, sequence_index, media_type, original_path, edited_path, edit_recipe_json, is_selected, is_retaken, width_px, height_px, byte_size, checksum_sha256, created_at, updated_at) '
+            'VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, 1, ?, ?, ?, ?, ?, ?, ?)',
+            [
+              captureId,
+              _sessionId,
+              event.id,
+              sequence,
+              'photo',
+              stored.relativePath,
+              isRetake ? 1 : 0,
+              previewSize?.width.round() ?? 0,
+              previewSize?.height.round() ?? 0,
+              stored.byteSize,
+              stored.sha256Checksum,
+              now,
+              now,
+            ],
           );
+        });
+        if (!mounted) return;
+        if (isRetake) {
+          _captureIds.removeLast();
           _photos.removeLast();
           if (_guestPhotoRecipes.isNotEmpty) _guestPhotoRecipes.removeLast();
           _retakesUsed++;
         }
-        await db.customStatement(
-          'INSERT INTO captures (id, session_id, event_id, sequence_index, media_type, original_path, edited_path, edit_recipe_json, is_selected, is_retaken, width_px, height_px, byte_size, checksum_sha256, created_at, updated_at) '
-          'VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, 1, ?, ?, ?, ?, ?, ?, ?)',
-          [
-            captureId,
-            _sessionId,
-            event.id,
-            sequence,
-            'photo',
-            stored.relativePath,
-            isRetake ? 1 : 0,
-            previewSize?.width.round() ?? 0,
-            previewSize?.height.round() ?? 0,
-            stored.byteSize,
-            stored.sha256Checksum,
-            now,
-            now,
-          ],
-        );
-        if (!mounted) return;
         setState(() {
           _photos.add(stored);
           _captureIds.add(captureId);
@@ -490,10 +533,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         });
         if (_photos.length >= targetCount) {
           await _composeSession(event);
-          await db.customStatement(
-            'UPDATE sessions SET state = ?, completed_at = ?, updated_at = ? WHERE id = ?',
-            ['reviewing', now, now, _sessionId],
-          );
+
         }
       } finally {
         final temp = File(tempPath);
@@ -570,12 +610,18 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     if (sessionId == null) return;
     final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
     final db = ref.read(studioDatabaseProvider);
-    for (var index = 0; index < _captureIds.length && index < _guestPhotoRecipes.length; index++) {
-      await db.customStatement(
-        'UPDATE captures SET edit_recipe_json = ?, updated_at = ? WHERE id = ? AND session_id = ? AND event_id = ? AND is_selected = 1',
-        [jsonEncode(_guestPhotoRecipes[index].toJson()), now, _captureIds[index], sessionId, event.id],
-      );
+    if (_captureIds.length != _guestPhotoRecipes.length) {
+      throw StateError('The selected photo edits are out of sync with the session.');
     }
+    await db.transaction(() async {
+      for (var index = 0; index < _captureIds.length; index++) {
+        final updated = await db.customStatement(
+          'UPDATE captures SET edit_recipe_json = ?, updated_at = ? WHERE id = ? AND session_id = ? AND event_id = ? AND is_selected = 1',
+          [jsonEncode(_guestPhotoRecipes[index].toJson()), now, _captureIds[index], sessionId, event.id],
+        );
+        if (updated != 1) throw StateError('A selected photo changed while saving its edit. Please retry.');
+      }
+    });
   }
 
   void _loadGuestRecipe(int index) {
@@ -714,7 +760,11 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
       final bytes = await File(result.outputPath).readAsBytes();
       final stored = await storage.writeSessionMediaAtomically(eventId: event.id, sessionId: _sessionId!, folder: SessionMediaFolder.finalOutput, fileName: 'composition_edit_${_uuid.v4()}.jpg', bytes: bytes);
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
-      await ref.read(studioDatabaseProvider).customStatement('UPDATE sessions SET final_composition_path = ?, state = ?, updated_at = ? WHERE id = ? AND event_id = ?', [stored.relativePath, 'reviewing', now, _sessionId, event.id]);
+      final updated = await ref.read(studioDatabaseProvider).customStatement(
+        'UPDATE sessions SET final_composition_path = ?, state = ?, updated_at = ? WHERE id = ? AND event_id = ? AND state IN (?, ?)',
+        [stored.relativePath, 'reviewing', now, _sessionId, event.id, 'reviewing', 'capturing'],
+      );
+      if (updated != 1) throw StateError('The session changed before the edited preview could be saved.');
       if (mounted) setState(() { _compositionPath = stored.absolutePath; _compositionRelativePath = stored.relativePath; });
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not update photo preview: $error')));

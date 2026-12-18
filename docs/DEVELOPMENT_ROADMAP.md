@@ -283,3 +283,13 @@
 - Retake usage is reconstructed from the complete event/session-scoped capture history, counting every capture marked as a retake (including replaced retakes) so restarting the app cannot reset the configured retake allowance.
 - Recipe reads tolerate missing, malformed or older JSON by falling back to a neutral edit recipe; database writes are constrained by capture, session and event IDs and selected state.
 - Remaining recovery work: persist operator/editor-specific derivative metadata consistently, and validate edge cases with repeated retakes, edits and forced process termination on target devices.
+
+
+### Session Integrity v1 (2026-12-19)
+
+- Capture insertion and retake replacement now run in one SQLite transaction. A retake de-selects the previous selected capture and inserts its replacement atomically; in-memory photo state and retake usage change only after the transaction succeeds.
+- New capture insertion checks that the owning event session is still in the capturing state and verifies the selected-photo count matches the expected sequence, preventing duplicate or out-of-order selected captures from rapid or stale actions.
+- Guest edit recipes are persisted as one transaction. Every selected capture must still belong to the same event/session and remain selected; partial recipe writes are rolled back.
+- Interrupted-session resume validates that selected capture sequence indices are contiguous, unique and within the original target count. The interrupted-to-capturing transition is conditional and must update exactly one session before UI state is restored.
+- Composition, guest edit composition, completion and safe interruption now use event-scoped conditional session-state transitions and reject stale state changes.
+- No build, analyzer or test run was performed in this implementation batch, per the requested deferred-verification workflow.

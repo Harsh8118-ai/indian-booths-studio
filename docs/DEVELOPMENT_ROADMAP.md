@@ -123,3 +123,13 @@
 - Added brightness, contrast, saturation, warmth, curated V1 presets (vivid, warm, cool, monochrome, sepia), rotation, horizontal mirroring and restrained softening controls.
 - Edit recipes expose JSON serialization for capture metadata persistence. AI transformations remain disabled.
 - The current softening control is a subtle global blur blend, not face-aware skin retouching. A dedicated editor UI, event-scoped recipe persistence and overlay/prop editor remain to be integrated.
+
+
+### Digital Props & Overlay Engine implementation notes (2026-12-18)
+
+- Added typed template overlay layers for event-owned frames, logos, decorative elements, stickers and sponsor marks, with pixel placement, dimensions, opacity, rotation and z-order.
+- Overlay metadata is persisted alongside template geometry in the existing Drift template JSON field. Existing slot-only template records remain readable.
+- Added event-isolated atomic storage under each event's `Templates/Overlays` workspace and a resolver that rejects paths outside the owning event.
+- The compositor now applies transparent PNG overlays in ascending z-order after photo slots. New capture compositions and edited-photo recompositions both resolve and apply the active event's layers.
+- Added tests for transparent overlay compositing and rejection of layers outside the print canvas.
+- Operator-facing asset import, positioning controls, live preview and template overlay management UI remain to be built; the current work establishes the storage, persistence and composition engine.

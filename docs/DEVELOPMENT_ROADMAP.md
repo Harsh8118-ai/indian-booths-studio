@@ -255,3 +255,12 @@
 - Added a guarded leave-session action during capture. When an operator/guest leaves a partially completed session, the session is marked interrupted while original captures remain in the event workspace for later recovery.
 - Completion and leave actions are blocked while capture, composition, editing, printing or sharing operations are active, avoiding unsafe state resets during asynchronous work.
 - The existing startup crash-recovery pipeline remains responsible for recovering interrupted sessions; a dedicated operator recovery browser and one-tap resume workflow remain future work.
+
+
+### Operator Session Recovery Center v1 (2026-12-18)
+
+- Added an event-scoped recovery panel to the Operator Dashboard → Gallery for sessions marked interrupted.
+- Recovery records show session ID, interruption timestamp, original photo count and preserved thumbnails; records are loaded through the active event's existing event_id-scoped query.
+- Sessions with a saved final composition can be restored to the operator review queue. Restoration clears slideshow approval to prevent interrupted content from being presented automatically.
+- Incomplete sessions without a final composition can be archived as abandoned without deleting original media. The UI explicitly explains that automatic in-place camera resume is not yet supported for partial sessions.
+- All recovery state updates include both event ownership and current interrupted state in their SQL predicates to avoid cross-event or stale-state updates.

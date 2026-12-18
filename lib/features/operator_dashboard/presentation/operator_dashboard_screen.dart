@@ -1046,6 +1046,7 @@ class _GalleryTab extends ConsumerWidget {
     }
 
     final sessions = ref.watch(_gallerySessionsProvider(event.id));
+    final recoverySessions = sessions.valueOrNull?.where((item) => item.state == 'interrupted').toList() ?? const <_GallerySession>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1069,6 +1070,50 @@ class _GalleryTab extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
+        if (recoverySessions.isNotEmpty) ...[
+          StudioCard(
+            backgroundColor: AppColors.warmGreySurface,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.restore, color: AppColors.mutedOliveDark),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(child: Text('Session Recovery • ${recoverySessions.length}', style: Theme.of(context).textTheme.titleMedium)),
+                const StudioStatusBadge(label: 'ACTION REQUIRED', tone: StudioBadgeTone.warning),
+              ]),
+              const SizedBox(height: AppSpacing.xs),
+              const Text('These sessions were interrupted before completion. Original photos remain stored in this event workspace. Review each record before restoring or archiving it.'),
+              const SizedBox(height: AppSpacing.md),
+              for (final item in recoverySessions)
+                _RecoverySessionTile(
+                  session: item,
+                  onRestore: item.compositionPath == null ? null : () async {
+                    await ref.read(studioDatabaseProvider).customStatement(
+                      'UPDATE sessions SET state = ?, approved_for_slideshow = 0, updated_at = ? WHERE id = ? AND event_id = ? AND state = ?',
+                      ['reviewing', DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000, item.id, event.id, 'interrupted'],
+                    );
+                    ref.invalidate(_gallerySessionsProvider(event.id));
+                  },
+                  onArchive: () async {
+                    final confirm = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+                      title: const Text('Archive interrupted session?'),
+                      content: const Text('The session record will be marked archived. Its original photos and files will remain in the event workspace.'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+                        FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Archive Record')),
+                      ],
+                    ));
+                    if (confirm != true) return;
+                    await ref.read(studioDatabaseProvider).customStatement(
+                      'UPDATE sessions SET state = ?, approved_for_slideshow = 0, updated_at = ? WHERE id = ? AND event_id = ? AND state = ?',
+                      ['abandoned', DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000, item.id, event.id, 'interrupted'],
+                    );
+                    ref.invalidate(_gallerySessionsProvider(event.id));
+                  },
+                ),
+            ]),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
         sessions.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, stack) => StudioCard(
@@ -1176,6 +1221,52 @@ final _gallerySessionsProvider = FutureProvider.family<List<_GallerySession>, St
   }
   return result;
 });
+
+class _RecoverySessionTile extends StatelessWidget {
+  const _RecoverySessionTile({required this.session, required this.onRestore, required this.onArchive});
+  final _GallerySession session;
+  final VoidCallback? onRestore;
+  final VoidCallback onArchive;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = DateFormat.yMMMd().add_jm().format(session.startedAt);
+    return Container(
+      margin: const EdgeInsets.only(top: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: .72),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        border: Border.all(color: AppColors.hairlineBorder),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Session ${session.id.substring(0, session.id.length > 8 ? 8 : session.id.length)}', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: AppSpacing.xxs),
+        Text('$date • ${session.photos.length}/${session.targetShotCount} original photos'),
+        if (session.photos.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          SizedBox(height: 64, child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: session.photos.length,
+            separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
+            itemBuilder: (context, index) => ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image.file(File(session.photos[index]), width: 64, height: 64, fit: BoxFit.cover),
+            ),
+          )),
+        ],
+        const SizedBox(height: AppSpacing.sm),
+        if (session.compositionPath == null)
+          const Text('No final composition exists. Originals are preserved, but automatic in-place capture resume is not available yet.', style: TextStyle(fontSize: 12)),
+        Wrap(spacing: AppSpacing.sm, children: [
+          if (onRestore != null)
+            FilledButton.tonalIcon(onPressed: onRestore, icon: const Icon(Icons.restore), label: const Text('Restore to Review')),
+          OutlinedButton.icon(onPressed: onArchive, icon: const Icon(Icons.archive_outlined), label: const Text('Archive Record')),
+        ]),
+      ]),
+    );
+  }
+}
 
 class _GallerySessionCard extends ConsumerWidget {
   const _GallerySessionCard({required this.eventId, required this.expiryMinutes, required this.printFormat, required this.printCopies, required this.printApprovalMode, required this.session, required this.onChanged});

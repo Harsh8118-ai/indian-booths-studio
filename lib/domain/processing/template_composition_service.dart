@@ -31,6 +31,7 @@ class TemplateCompositionService {
     required String outputPath,
     String? backgroundPath,
     String? overlayPath,
+    Map<String, String> overlayAssetPaths = const {},
     int jpegQuality = 94,
   }) async {
     TemplateGeometry.validate(template);
@@ -59,8 +60,9 @@ class TemplateCompositionService {
 
     final orderedSlots = [...template.photoSlots]
       ..sort((a, b) => a.slotIndex.compareTo(b.slotIndex));
-    for (final slot in orderedSlots) {
-      final source = await _decode(photoPaths[slot.slotIndex]);
+    for (var slotPosition = 0; slotPosition < orderedSlots.length; slotPosition++) {
+      final slot = orderedSlots[slotPosition];
+      final source = await _decode(photoPaths[slotPosition]);
       var fitted = _fit(source, slot.widthPx, slot.heightPx, slot.fitMode);
       if (slot.rotationDegrees != 0) {
         fitted = img.copyRotate(fitted, angle: slot.rotationDegrees);
@@ -74,6 +76,32 @@ class TemplateCompositionService {
       final fitted = _fit(overlay, template.canvasWidthPx,
           template.canvasHeightPx, PhotoSlotFitMode.contain);
       img.compositeImage(canvas, fitted);
+    }
+
+    final orderedLayers = [...template.overlayLayers]
+      ..sort((a, b) => a.zIndex.compareTo(b.zIndex));
+    for (final layer in orderedLayers) {
+      final assetPath = overlayAssetPaths[layer.assetId];
+      if (assetPath == null || assetPath.isEmpty) {
+        throw StateError('Overlay asset ${layer.assetId} was not resolved for this event.');
+      }
+      var asset = await _decode(assetPath);
+      asset = img.copyResize(
+        asset,
+        width: layer.widthPx,
+        height: layer.heightPx,
+        interpolation: img.Interpolation.average,
+      );
+      if (layer.opacity < 1) {
+        for (final pixel in asset) {
+          pixel.a = (pixel.a * layer.opacity).round().clamp(0, 255);
+        }
+      }
+      if (layer.rotationDegrees != 0) {
+        asset = img.copyRotate(asset, angle: layer.rotationDegrees);
+      }
+      // PNG alpha is retained while layers are composited in ascending z-order.
+      img.compositeImage(canvas, asset, dstX: layer.xPx, dstY: layer.yPx);
     }
 
     final output = File(outputPath);

@@ -2,6 +2,36 @@ import '../events/event_models.dart';
 
 enum PhotoSlotFitMode { cover, contain }
 
+enum OverlayAssetRole { frame, logo, decorative, sticker, sponsor }
+
+/// A non-destructive image layer positioned in print-canvas pixel coordinates.
+/// [relativePath] is always relative to its owning event workspace.
+class TemplateOverlayLayer {
+  const TemplateOverlayLayer({
+    required this.assetId,
+    required this.relativePath,
+    required this.role,
+    required this.xPx,
+    required this.yPx,
+    required this.widthPx,
+    required this.heightPx,
+    this.opacity = 1,
+    this.rotationDegrees = 0,
+    this.zIndex = 0,
+  });
+
+  final String assetId;
+  final String relativePath;
+  final OverlayAssetRole role;
+  final int xPx;
+  final int yPx;
+  final int widthPx;
+  final int heightPx;
+  final double opacity;
+  final double rotationDegrees;
+  final int zIndex;
+}
+
 class PhotoSlotSpec {
   const PhotoSlotSpec({
     required this.slotIndex,

@@ -57,10 +57,14 @@ final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
   return DriftSettingsRepository(database: db);
 });
 
-final cameraDriverProvider = Provider<CameraDriver>((ref) {
-  final driver = UnconfiguredCameraDriver();
+final mobileCameraDriverProvider = Provider<MobileCameraDriver>((ref) {
+  final driver = MobileCameraDriver();
   ref.onDispose(driver.dispose);
   return driver;
+});
+
+final cameraDriverProvider = Provider<CameraDriver>((ref) {
+  return ref.watch(mobileCameraDriverProvider);
 });
 
 final printerAdapterProvider = Provider<PrinterAdapter>((ref) {

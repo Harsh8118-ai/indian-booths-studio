@@ -23,7 +23,8 @@ class CaptureScreen extends ConsumerStatefulWidget {
   ConsumerState<CaptureScreen> createState() => _CaptureScreenState();
 }
 
-class _CaptureScreenState extends ConsumerState<CaptureScreen>\n    with WidgetsBindingObserver {
+class _CaptureScreenState extends ConsumerState<CaptureScreen>
+    with WidgetsBindingObserver {
   final _uuid = const Uuid();
   final List<StoredMediaFile> _photos = [];
   final List<String> _captureIds = [];

@@ -519,7 +519,7 @@ class _CameraTab extends StatelessWidget {
   }
 }
 
-class _PrinterTab extends StatelessWidget {
+class _PrinterTab extends ConsumerWidget {
   const _PrinterTab({
     required this.activeEvent,
     required this.printerSnapshot,
@@ -529,8 +529,10 @@ class _PrinterTab extends StatelessWidget {
   final PrinterHealthSnapshot printerSnapshot;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final settings = activeEvent?.settings;
+    final event = activeEvent;
+    final jobs = event == null ? null : ref.watch(_printJobsProvider(event.id));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -576,10 +578,77 @@ class _PrinterTab extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: AppSpacing.lg),
+        if (event == null)
+          const StudioCard(child: Text('Select an event to view its print queue.'))
+        else
+          jobs!.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (error, stack) => StudioCard(child: Text('Could not load print jobs: $error')),
+            data: (items) => items.isEmpty
+                ? const StudioCard(child: Text('No print jobs yet. Completed guest sessions can be queued from Gallery.'))
+                : Column(
+                    children: items.map((job) => Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: StudioCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(child: Text('Session ${job.sessionId.substring(0, job.sessionId.length > 8 ? 8 : job.sessionId.length)} • ${job.copies} copy/copies', style: Theme.of(context).textTheme.titleSmall)),
+                                StudioStatusBadge(label: job.status.label.toUpperCase(), tone: job.status == PrintJobStatus.failed ? StudioBadgeTone.warning : StudioBadgeTone.accent),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text('${job.format.label} • ${job.isReprint ? 'Reprint' : 'Original'} • ${DateFormat.yMMMd().add_jm().format(job.createdAt.toLocal())}'),
+                            if (job.errorMessage != null) Text(job.errorMessage!, style: Theme.of(context).textTheme.bodySmall),
+                            if (job.statusDetail != null) Text(job.statusDetail!, style: Theme.of(context).textTheme.bodySmall),
+                            const SizedBox(height: AppSpacing.sm),
+                            Wrap(
+                              spacing: AppSpacing.xs,
+                              children: [
+                                if (job.status == PrintJobStatus.awaitingApproval)
+                                  TextButton.icon(
+                                    onPressed: () async { await ref.read(printQueueManagerProvider).approve(job.id); await ref.read(printQueueManagerProvider).processNext(); ref.invalidate(_printJobsProvider(event.id)); },
+                                    icon: const Icon(Icons.verified_outlined), label: const Text('Approve & Print'),
+                                  ),
+                                if (job.status == PrintJobStatus.pending)
+                                  TextButton.icon(
+                                    onPressed: () async { await ref.read(printQueueManagerProvider).processNext(); ref.invalidate(_printJobsProvider(event.id)); },
+                                    icon: const Icon(Icons.print_outlined), label: const Text('Process'),
+                                  ),
+                                if (job.status == PrintJobStatus.failed)
+                                  TextButton.icon(
+                                    onPressed: () async { await ref.read(printQueueManagerProvider).retry(job.id); ref.invalidate(_printJobsProvider(event.id)); },
+                                    icon: const Icon(Icons.refresh), label: const Text('Retry'),
+                                  ),
+                                if ([PrintJobStatus.completed, PrintJobStatus.failed, PrintJobStatus.needsVerification].contains(job.status))
+                                  TextButton.icon(
+                                    onPressed: () async { await ref.read(printQueueManagerProvider).createReprint(job.id); ref.invalidate(_printJobsProvider(event.id)); },
+                                    icon: const Icon(Icons.copy), label: const Text('Create Reprint'),
+                                  ),
+                                if ([PrintJobStatus.awaitingApproval, PrintJobStatus.pending, PrintJobStatus.failed].contains(job.status))
+                                  TextButton.icon(
+                                    onPressed: () async { await ref.read(printQueueManagerProvider).cancel(job.id); ref.invalidate(_printJobsProvider(event.id)); },
+                                    icon: const Icon(Icons.cancel_outlined), label: const Text('Cancel'),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    )).toList(),
+                  ),
+          ),
       ],
     );
   }
 }
+
+final _printJobsProvider = FutureProvider.family<List<PrintJob>, String>((ref, eventId) {
+  return ref.watch(printQueueManagerProvider).jobsForEvent(eventId);
+});
 
 class _TemplatesTab extends ConsumerWidget {
   const _TemplatesTab({required this.activeEvent});

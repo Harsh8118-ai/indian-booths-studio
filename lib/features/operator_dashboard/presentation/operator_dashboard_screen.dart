@@ -18,6 +18,8 @@ import '../../../shared/widgets/studio_nav_rail.dart';
 import '../../../shared/widgets/studio_status_badge.dart';
 import '../../events/application/event_controller.dart';
 import '../../operator_auth/application/operator_auth_controller.dart';
+import '../../../domain/templates/template_catalog.dart';
+import '../../../domain/templates/template_models.dart';
 
 class OperatorDashboardScreen extends ConsumerStatefulWidget {
   const OperatorDashboardScreen({super.key});
@@ -576,89 +578,62 @@ class _PrinterTab extends StatelessWidget {
   }
 }
 
-class _TemplatesTab extends StatelessWidget {
+class _TemplatesTab extends ConsumerWidget {
   const _TemplatesTab({required this.activeEvent});
 
   final StudioEvent? activeEvent;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SectionHeader(
-          title: 'Template Engine Specifications',
-          subtitle:
-              '300 DPI print composition targets with aspect-ratio-safe cropping.',
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        Wrap(
-          spacing: AppSpacing.md,
-          runSpacing: AppSpacing.md,
-          children: [
-            SizedBox(
-              width: 300,
-              child: StudioCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const StudioStatusBadge(
-                      label: 'Standard 4×6"',
-                      tone: StudioBadgeTone.accent,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      '${AppConstants.standardPrintWidthPx} × ${AppConstants.standardPrintHeightPx} px',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      '300 DPI print-ready output. Custom PNG/JPG overlay upload '
-                      'and slot mapping scheduled in Phase 1A.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 300,
-              child: StudioCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const StudioStatusBadge(
-                      label: 'Photo Strip 2×6"',
-                      tone: StudioBadgeTone.accent,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      '${AppConstants.stripPrintWidthPx} × ${AppConstants.stripPrintHeightPx} px',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      '300 DPI vertical strip supporting 3-shot, 4-shot, or N-shot '
-                      'configurable layouts.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (activeEvent != null) ...[
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'Active Event Format: ${activeEvent!.settings.printFormat.label}',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-      ],
-    );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final event = activeEvent;
+    if (event == null) {
+      return const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SectionHeader(title: 'Template Library', subtitle: 'Select an active event to manage its print layout.'),
+        SizedBox(height: AppSpacing.lg), StudioCard(child: Text('No active event selected.'))
+      ]);
+    }
+    final templates = ref.watch(_eventTemplatesProvider(event.id));
+    final activeId = ref.watch(_activeTemplateIdProvider(event.id));
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SectionHeader(title: 'Template Library', subtitle: 'Choose the print layout used for new capture sessions.', trailing: StudioStatusBadge(label: event.settings.printFormat.label, tone: StudioBadgeTone.accent)),
+      const SizedBox(height: AppSpacing.lg),
+      templates.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, stack) => StudioCard(child: Text('Could not load templates: ' + error.toString())),
+        data: (items) {
+          final available = items.where((item) => item.printFormat == event.settings.printFormat && item.photoSlots.length == event.settings.photosPerSession).toList();
+          final builtin = TemplateCatalog.builtIns(format: event.settings.printFormat, photoCount: event.settings.photosPerSession).single;
+          if (!available.any((item) => item.id == builtin.id)) available.add(builtin);
+          return Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.md, children: available.map((template) {
+            final selected = activeId.valueOrNull == template.id;
+            return SizedBox(width: 320, child: StudioCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [Expanded(child: Text(template.name, style: Theme.of(context).textTheme.titleMedium)), if (selected) const StudioStatusBadge(label: 'ACTIVE', tone: StudioBadgeTone.success)]),
+              const SizedBox(height: AppSpacing.sm),
+              Text(template.canvasWidthPx.toString() + ' × ' + template.canvasHeightPx.toString() + ' px • ' + template.dpi.toString() + ' DPI'),
+              Text(template.photoSlots.length.toString() + ' photo slots • ' + template.printFormat.label),
+              const SizedBox(height: AppSpacing.md),
+              StudioButton(label: selected ? 'Selected' : 'Use This Template', icon: selected ? Icons.check_circle : Icons.check, variant: selected ? StudioButtonVariant.tonal : StudioButtonVariant.primary, onPressed: selected ? null : () async {
+                try {
+                  final repository = ref.read(templateRepositoryProvider);
+                  await repository.saveForEvent(event.id, TemplateDefinition(id: template.id, name: template.name, printFormat: template.printFormat, canvasWidthPx: template.canvasWidthPx, canvasHeightPx: template.canvasHeightPx, dpi: template.dpi, photoSlots: template.photoSlots, eventId: event.id, isBuiltin: template.isBuiltin));
+                  await repository.setActive(event.id, template.id);
+                  ref.invalidate(_eventTemplatesProvider(event.id));
+                  ref.invalidate(_activeTemplateIdProvider(event.id));
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(template.name + ' is now active.')));
+                } catch (error) {
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not activate template: ' + error.toString())));
+                }
+              })
+            ])));
+          }).toList());
+        }
+      )
+    ]);
   }
 }
+
+final _eventTemplatesProvider = FutureProvider.family((ref, String eventId) => ref.watch(templateRepositoryProvider).listForEvent(eventId));
+final _activeTemplateIdProvider = FutureProvider.family((ref, String eventId) => ref.watch(templateRepositoryProvider).activeTemplateId(eventId));
 
 class _GalleryTab extends StatelessWidget {
   const _GalleryTab({required this.activeEvent});

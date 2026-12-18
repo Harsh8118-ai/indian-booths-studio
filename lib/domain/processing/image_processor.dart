@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
@@ -83,7 +84,7 @@ class RasterImageProcessor implements ImageProcessor {
 
 class _ImageTask {
   const _ImageTask(this.bytes, this.recipe);
-  final List<int> bytes;
+  final Uint8List bytes;
   final EditRecipe recipe;
 }
 
@@ -133,7 +134,21 @@ List<int> _processImage(_ImageTask task) {
       image,
       radius: (smoothing * 2).round().clamp(1, 2),
     );
-    image = img.lerpImages(image, softened, amount: smoothing * 0.22);
+    final blend = smoothing * 0.22;
+    for (var y = 0; y < image.height; y++) {
+      for (var x = 0; x < image.width; x++) {
+        final originalPixel = image.getPixel(x, y);
+        final softenedPixel = softened.getPixel(x, y);
+        image.setPixelRgba(
+          x,
+          y,
+          (originalPixel.r + (softenedPixel.r - originalPixel.r) * blend).round(),
+          (originalPixel.g + (softenedPixel.g - originalPixel.g) * blend).round(),
+          (originalPixel.b + (softenedPixel.b - originalPixel.b) * blend).round(),
+          originalPixel.a,
+        );
+      }
+    }
   }
 
   final rotation = ((recipe.rotationDegrees % 360) + 360) % 360;

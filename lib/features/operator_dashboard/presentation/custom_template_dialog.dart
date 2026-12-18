@@ -249,66 +249,87 @@ class _CustomTemplateDialogState extends ConsumerState<CustomTemplateDialog> {
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(controller: _nameController, autofocus: true, maxLength: 40,
-              decoration: const InputDecoration(labelText: 'Template name',
-                hintText: 'e.g. Wedding Signature Layout')),
-            const SizedBox(height: AppSpacing.sm),
-            Text('Layout style', style: Theme.of(context).textTheme.labelLarge),
-            RadioGroup<_LayoutStyle>(
-              groupValue: _style,
-              onChanged: _saving ? null : (value) {
-                if (value != null) {
-                  setState(() {
-                    _style = value;
-                    _slots = _buildSlots();
-                  });
-                }
-              },
-              child: Column(
-                children: _LayoutStyle.values.map((style) {
-                  final title = switch (style) {
-                _LayoutStyle.balanced => 'Balanced grid',
-                _LayoutStyle.vertical => 'Vertical stack',
-                _LayoutStyle.horizontal => 'Horizontal row',
-                _LayoutStyle.hero => 'Hero + supporting photos',
-              };
-              final subtitle = switch (style) {
-                _LayoutStyle.balanced => 'Evenly sized photo slots',
-                _LayoutStyle.vertical => 'One photo below another',
-                _LayoutStyle.horizontal => 'Photos arranged side by side',
-                _LayoutStyle.hero => 'One large photo with smaller supporting frames',
-              };
-                  return RadioListTile<_LayoutStyle>(
-                    value: style,
-                    title: Text(title), subtitle: Text(subtitle),
-                    dense: true, contentPadding: EdgeInsets.zero);
-                }).toList(),
-              ),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: _nameController,
+                  autofocus: true,
+                  maxLength: 40,
+                  decoration: const InputDecoration(
+                    labelText: 'Template name',
+                    hintText: 'e.g. Wedding Signature Layout',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text('Layout style', style: Theme.of(context).textTheme.labelLarge),
+                RadioGroup<_LayoutStyle>(
+                  groupValue: _style,
+                  onChanged: (value) {
+                    if (!_saving && value != null) {
+                      setState(() {
+                        _style = value;
+                        _slots = _buildSlots();
+                      });
+                    }
+                  },
+                  child: Column(
+                    children: _LayoutStyle.values.map((style) {
+                      final title = switch (style) {
+                        _LayoutStyle.balanced => 'Balanced grid',
+                        _LayoutStyle.vertical => 'Vertical stack',
+                        _LayoutStyle.horizontal => 'Horizontal row',
+                        _LayoutStyle.hero => 'Hero + supporting photos',
+                      };
+                      final subtitle = switch (style) {
+                        _LayoutStyle.balanced => 'Evenly sized photo slots',
+                        _LayoutStyle.vertical => 'One photo below another',
+                        _LayoutStyle.horizontal => 'Photos arranged side by side',
+                        _LayoutStyle.hero => 'One large photo with smaller supporting frames',
+                      };
+                      return RadioListTile<_LayoutStyle>(
+                        value: style,
+                        title: Text(title),
+                        subtitle: Text(subtitle),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                      );
+                    }).toList(),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text('Layout preview', style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: AppSpacing.xs),
+                _slotPreview(),
+                const SizedBox(height: AppSpacing.sm),
+                Text('Fine-tune photo slots', style: Theme.of(context).textTheme.labelLarge),
+                ..._slots.asMap().entries.map((entry) => _slotControls(entry.key)),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  '${format.label} • $count photo slots • 300 DPI • ${format.widthPx} × ${format.heightPx} px',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ),
-            const SizedBox(height: AppSpacing.md),
-            Text('Layout preview', style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: AppSpacing.xs),
-            _slotPreview(),
-            const SizedBox(height: AppSpacing.sm),
-            Text('Fine-tune photo slots', style: Theme.of(context).textTheme.labelLarge),
-            ..._slots.asMap().entries.map((entry) => _slotControls(entry.key)),
-            const SizedBox(height: AppSpacing.sm),
-            Text('${format.label} • $count photo slots • 300 DPI • ${format.widthPx} × ${format.heightPx} px',
-              style: Theme.of(context).textTheme.bodySmall),
-            ],
           ),
         ),
       ),
       actions: [
-        TextButton(onPressed: _saving ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Cancel')),
-        FilledButton(onPressed: _saving ? null : _create,
-          child: _saving ? const SizedBox(width: 18, height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2))
-            : const Text('Create & Activate')),
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _create,
+          child: _saving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Create & Activate'),
+        ),
       ],
     );
   }
+
 }

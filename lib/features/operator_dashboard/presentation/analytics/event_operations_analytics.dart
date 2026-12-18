@@ -1,7 +1,7 @@
-import 'package:drift/drift.dart' show Variable;
+import 'package:drift/drift.dart' show QueryRow, Variable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/providers/studio_providers.dart';
+import '../../../../app/providers/studio_providers.dart';
 
 class EventOperationsAnalytics {
   const EventOperationsAnalytics({
@@ -98,8 +98,9 @@ final eventOperationsAnalyticsProvider =
     variables: [Variable.withString(eventId)],
   ).getSingle();
 
-  int value(dynamic row, String key) => row.read<int>(key);
-  final avg = sessionRows.read<double?>('avg_minutes');
+  int value(QueryRow row, String key) => row.read<int>(key);
+  final rawAverage = sessionRows.data['avg_minutes'];
+  final avg = rawAverage is num ? rawAverage.toDouble() : null;
   return EventOperationsAnalytics(
     totalSessions: value(sessionRows, 'total'),
     completedSessions: value(sessionRows, 'completed'),

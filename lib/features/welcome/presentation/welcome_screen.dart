@@ -34,7 +34,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   void dispose() { _attractTimer?.cancel(); super.dispose(); }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final event = ref.watch(eventControllerProvider).activeEvent;
     final auth = ref.watch(operatorAuthProvider);
     final settings = event?.settings;
@@ -84,7 +84,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                   SizedBox(width: compact ? double.infinity : 440, child: StudioButton(label: event == null ? 'Experience Coming Soon' : 'Start Your Photo Experience', icon: Icons.arrow_forward_rounded, largeKiosk: true, isExpanded: true, onPressed: event == null ? null : () => context.push(AppRoutes.guestReady))),
                   const SizedBox(height: AppSpacing.md),
                   Text('A LITTLE MOMENT. A LIFETIME OF MEMORIES.', textAlign: TextAlign.center, style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.6, color: palette.muted)),
-                ])))),
+                ]))))),
                 Padding(padding: const EdgeInsets.all(AppSpacing.md), child: Text('Please ask the booth attendant if you need assistance.', style: theme.textTheme.bodySmall?.copyWith(color: palette.muted))),
               ]),
             ]);

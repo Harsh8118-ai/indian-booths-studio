@@ -82,8 +82,12 @@ class _GuestReadyScreenState extends ConsumerState<GuestReadyScreen> {
           const SizedBox(height: AppSpacing.md),
           StudioButton(label: 'I’m Ready — Start Camera', icon: Icons.camera_alt_outlined, largeKiosk: true, isExpanded: true, onPressed: () { _idleTimer?.cancel(); _countdownTimer?.cancel(); context.push(AppRoutes.operatorCapture); }),
           const SizedBox(height: AppSpacing.sm),
-          TextButton(onPressed: () => context.go(AppRoutes.welcome), child: const Text('Back to welcome screen')),
-        ])))));
-    }));
+          TextButton(
+            onPressed: () => context.go(AppRoutes.welcome),
+            child: const Text('Back to welcome screen'),
+          ),
+        ]),
+      )),
+    ));
   }
 }

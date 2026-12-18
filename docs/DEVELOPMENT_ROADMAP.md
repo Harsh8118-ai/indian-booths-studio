@@ -159,3 +159,13 @@
 - Slot edits are constrained to the print canvas and validated before event-scoped persistence.
 - The editor uses a scrollable constrained dialog so the preview and per-slot controls remain usable on smaller displays.
 - Overlap between photo slots is intentionally permitted to support layered creative layouts; operators should inspect the preview before activation.
+
+
+### Template Library Management v1 (2026-12-18)
+
+- Added event-scoped template duplication, including independent slot and overlay metadata copies while retaining references to shared event-owned overlay assets.
+- Built-in layouts can be duplicated into editable custom templates without modifying the built-in source.
+- Added custom template rename and delete actions with confirmation and clear operator feedback.
+- Repository operations enforce event ownership, prohibit renaming/deleting built-in templates, and prevent deletion of the active template.
+- Deleting a template intentionally retains overlay files because assets may be shared by other templates; orphan cleanup is deferred to a dedicated asset lifecycle feature.
+- Added built-in/custom and active badges plus per-template management actions in the Template Library.

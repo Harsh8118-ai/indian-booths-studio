@@ -6,6 +6,7 @@ import 'package:drift/drift.dart' show Variable;
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../app/providers/studio_providers.dart';
 import '../../../app/router/app_router.dart';
@@ -658,19 +659,190 @@ class _TemplatesTab extends ConsumerWidget {
 
   final StudioEvent? activeEvent;
 
+  Future<void> _refresh(WidgetRef ref, String eventId) async {
+    ref.invalidate(_eventTemplatesProvider(eventId));
+    ref.invalidate(_activeTemplateIdProvider(eventId));
+  }
+
+  Future<void> _duplicate(
+    BuildContext context,
+    WidgetRef ref,
+    StudioEvent event,
+    TemplateDefinition source,
+    List<TemplateDefinition> existing,
+  ) async {
+    final baseName = '${source.name} Copy';
+    var name = baseName;
+    var suffix = 2;
+    final names = existing.map((item) => item.name.toLowerCase()).toSet();
+    while (names.contains(name.toLowerCase())) {
+      name = '$baseName $suffix';
+      suffix++;
+    }
+    try {
+      final copy = TemplateDefinition(
+        id: const Uuid().v4(),
+        name: name,
+        printFormat: source.printFormat,
+        canvasWidthPx: source.canvasWidthPx,
+        canvasHeightPx: source.canvasHeightPx,
+        dpi: source.dpi,
+        photoSlots: source.photoSlots.map((slot) => PhotoSlotSpec(
+          slotIndex: slot.slotIndex,
+          xPx: slot.xPx,
+          yPx: slot.yPx,
+          widthPx: slot.widthPx,
+          heightPx: slot.heightPx,
+          rotationDegrees: slot.rotationDegrees,
+          fitMode: slot.fitMode,
+        )).toList(growable: false),
+        overlayLayers: source.overlayLayers.map((layer) => TemplateOverlayLayer(
+          assetId: layer.assetId,
+          relativePath: layer.relativePath,
+          role: layer.role,
+          xPx: layer.xPx,
+          yPx: layer.yPx,
+          widthPx: layer.widthPx,
+          heightPx: layer.heightPx,
+          opacity: layer.opacity,
+          rotationDegrees: layer.rotationDegrees,
+          zIndex: layer.zIndex,
+        )).toList(growable: false),
+        eventId: event.id,
+        backgroundAssetPath: source.backgroundAssetPath,
+        overlayAssetPath: source.overlayAssetPath,
+        isBuiltin: false,
+      );
+      final repository = ref.read(templateRepositoryProvider);
+      await repository.saveForEvent(event.id, copy);
+      await _refresh(ref, event.id);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Created "$name".')),
+        );
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not duplicate template: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _rename(
+    BuildContext context,
+    WidgetRef ref,
+    StudioEvent event,
+    TemplateDefinition template,
+  ) async {
+    final controller = TextEditingController(text: template.name);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rename Template'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 60,
+          decoration: const InputDecoration(labelText: 'Template name'),
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.isEmpty || name == template.name || !context.mounted) return;
+    try {
+      await ref.read(templateRepositoryProvider).renameForEvent(event.id, template.id, name);
+      await _refresh(ref, event.id);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Template renamed to "$name".')),
+        );
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not rename template: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _delete(
+    BuildContext context,
+    WidgetRef ref,
+    StudioEvent event,
+    TemplateDefinition template,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Template?'),
+        content: Text(
+          'Delete "${template.name}" from this event? Imported overlay files will be kept so other templates can continue using shared assets.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await ref.read(templateRepositoryProvider).deleteForEvent(event.id, template.id);
+      await _refresh(ref, event.id);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Deleted "${template.name}".')),
+        );
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete template: $error')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final event = activeEvent;
     if (event == null) {
-      return const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SectionHeader(title: 'Template Library', subtitle: 'Select an active event to manage its print layout.'),
-        SizedBox(height: AppSpacing.lg), StudioCard(child: Text('No active event selected.'))
-      ]);
+      return const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(title: 'Template Library', subtitle: 'Select an active event to manage its print layout.'),
+          SizedBox(height: AppSpacing.lg),
+          StudioCard(child: Text('No active event selected.')),
+        ],
+      );
     }
     final templates = ref.watch(_eventTemplatesProvider(event.id));
     final activeId = ref.watch(_activeTemplateIdProvider(event.id));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SectionHeader(title: 'Template Library', subtitle: 'Choose the print layout used for new capture sessions.', trailing: StudioStatusBadge(label: event.settings.printFormat.label, tone: StudioBadgeTone.accent)),
+      SectionHeader(
+        title: 'Template Library',
+        subtitle: 'Create, reuse, rename and organise event-specific print layouts.',
+        trailing: StudioStatusBadge(label: event.settings.printFormat.label, tone: StudioBadgeTone.accent),
+      ),
       const SizedBox(height: AppSpacing.md),
       Wrap(
         spacing: AppSpacing.sm,
@@ -684,35 +856,23 @@ class _TemplatesTab extends ConsumerWidget {
                 context: context,
                 builder: (_) => CustomTemplateDialog(event: event),
               );
-              if (created == true) {
-                ref.invalidate(_eventTemplatesProvider(event.id));
-                ref.invalidate(_activeTemplateIdProvider(event.id));
-              }
+              if (created == true) await _refresh(ref, event.id);
             },
           ),
           FutureBuilder<TemplateDefinition?>(
-        future: _resolveActiveTemplate(ref, event),
-        builder: (context, snapshot) {
-          final template = snapshot.data;
-          return Align(
-            alignment: Alignment.centerLeft,
-            child: StudioButton(
+            future: _resolveActiveTemplate(ref, event),
+            builder: (context, snapshot) => StudioButton(
               label: 'Manage Template Overlays',
               icon: Icons.layers_outlined,
               variant: StudioButtonVariant.secondary,
-              onPressed: template == null ? null : () async {
+              onPressed: snapshot.data == null ? null : () async {
                 final saved = await showDialog<bool>(
                   context: context,
-                  builder: (_) => OverlayManagerDialog(event: event, template: template),
+                  builder: (_) => OverlayManagerDialog(event: event, template: snapshot.data!),
                 );
-                if (saved == true) {
-                  ref.invalidate(_eventTemplatesProvider(event.id));
-                  ref.invalidate(_activeTemplateIdProvider(event.id));
-                }
+                if (saved == true) await _refresh(ref, event.id);
               },
             ),
-          );
-        },
           ),
         ],
       ),
@@ -721,38 +881,127 @@ class _TemplatesTab extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stack) => StudioCard(child: Text('Could not load templates: $error')),
         data: (items) {
-          final available = items.where((item) => item.printFormat == event.settings.printFormat && item.photoSlots.length == event.settings.photosPerSession).toList();
-          final builtin = TemplateCatalog.builtIns(format: event.settings.printFormat, photoCount: event.settings.photosPerSession).single;
+          final available = items.where((item) =>
+            item.printFormat == event.settings.printFormat &&
+            item.photoSlots.length == event.settings.photosPerSession).toList();
+          final builtin = TemplateCatalog.builtIns(
+            format: event.settings.printFormat,
+            photoCount: event.settings.photosPerSession,
+          ).single;
           if (!available.any((item) => item.id == builtin.id)) available.add(builtin);
-          return Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.md, children: available.map((template) {
-            final selected = activeId.value == template.id;
-            return SizedBox(width: 320, child: StudioCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [Expanded(child: Text(template.name, style: Theme.of(context).textTheme.titleMedium)), if (selected) const StudioStatusBadge(label: 'ACTIVE', tone: StudioBadgeTone.success)]),
-              const SizedBox(height: AppSpacing.sm),
-              Text('${template.canvasWidthPx} × ${template.canvasHeightPx} px • ${template.dpi} DPI'),
-              Text('${template.photoSlots.length} photo slots • ${template.printFormat.label}'),
-              const SizedBox(height: AppSpacing.md),
-              StudioButton(label: selected ? 'Selected' : 'Use This Template', icon: selected ? Icons.check_circle : Icons.check, variant: selected ? StudioButtonVariant.tonal : StudioButtonVariant.primary, onPressed: selected ? null : () async {
-                try {
-                  final repository = ref.read(templateRepositoryProvider);
-                  if (!template.isBuiltin || template.eventId == event.id) {
-                    await repository.setActive(event.id, template.id);
-                  } else {
-                    await repository.saveForEvent(event.id, TemplateDefinition(id: template.id, name: template.name, printFormat: template.printFormat, canvasWidthPx: template.canvasWidthPx, canvasHeightPx: template.canvasHeightPx, dpi: template.dpi, photoSlots: template.photoSlots, eventId: event.id, isBuiltin: true));
-                    await repository.setActive(event.id, template.id);
-                  }
-                  await repository.setActive(event.id, template.id);
-                  ref.invalidate(_eventTemplatesProvider(event.id));
-                  ref.invalidate(_activeTemplateIdProvider(event.id));
-                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${template.name} is now active.')));
-                } catch (error) {
-                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not activate template: $error')));
-                }
-              })
-            ])));
-          }).toList());
-        }
-      )
+          if (available.isEmpty) {
+            return const StudioCard(child: Text('No templates match this event capture profile.'));
+          }
+          return Wrap(
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.md,
+            children: available.map((template) {
+              final selected = activeId.value == template.id;
+              final manageable = !template.isBuiltin && template.eventId == event.id;
+              return SizedBox(
+                width: 340,
+                child: StudioCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: AppSpacing.xs,
+                        runSpacing: AppSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(template.name, style: Theme.of(context).textTheme.titleMedium),
+                          if (selected) const StudioStatusBadge(label: 'ACTIVE', tone: StudioBadgeTone.success),
+                          StudioStatusBadge(
+                            label: template.isBuiltin ? 'BUILT-IN' : 'CUSTOM',
+                            tone: template.isBuiltin ? StudioBadgeTone.neutral : StudioBadgeTone.accent,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text('${template.canvasWidthPx} × ${template.canvasHeightPx} px • ${template.dpi} DPI'),
+                      Text('${template.photoSlots.length} photo slots • ${template.printFormat.label}'),
+                      if (template.overlayLayers.isNotEmpty)
+                        Text('${template.overlayLayers.length} overlay layers'),
+                      const SizedBox(height: AppSpacing.md),
+                      StudioButton(
+                        label: selected ? 'Selected' : 'Use This Template',
+                        icon: selected ? Icons.check_circle : Icons.check,
+                        variant: selected ? StudioButtonVariant.tonal : StudioButtonVariant.primary,
+                        onPressed: selected ? null : () async {
+                          try {
+                            final repository = ref.read(templateRepositoryProvider);
+                            if (!template.isBuiltin && template.eventId == event.id) {
+                              await repository.setActive(event.id, template.id);
+                            } else {
+                              final eventCopy = TemplateDefinition(
+                                id: template.id,
+                                name: template.name,
+                                printFormat: template.printFormat,
+                                canvasWidthPx: template.canvasWidthPx,
+                                canvasHeightPx: template.canvasHeightPx,
+                                dpi: template.dpi,
+                                photoSlots: template.photoSlots,
+                                overlayLayers: template.overlayLayers,
+                                eventId: event.id,
+                                isBuiltin: true,
+                              );
+                              await repository.saveForEvent(event.id, eventCopy);
+                              await repository.setActive(event.id, template.id);
+                            }
+                            await _refresh(ref, event.id);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('${template.name} is now active.')),
+                              );
+                            }
+                          } catch (error) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Could not activate template: $error')),
+                              );
+                            }
+                          }
+                        },
+                      ),
+                      if (manageable) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        Wrap(
+                          spacing: AppSpacing.xs,
+                          runSpacing: AppSpacing.xs,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () => _duplicate(context, ref, event, template, available),
+                              icon: const Icon(Icons.copy_outlined),
+                              label: const Text('Duplicate'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () => _rename(context, ref, event, template),
+                              icon: const Icon(Icons.edit_outlined),
+                              label: const Text('Rename'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: selected ? null : () => _delete(context, ref, event, template),
+                              icon: const Icon(Icons.delete_outline),
+                              label: const Text('Delete'),
+                            ),
+                          ],
+                        ),
+                      ] else ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        OutlinedButton.icon(
+                          onPressed: () => _duplicate(context, ref, event, template, available),
+                          icon: const Icon(Icons.copy_outlined),
+                          label: const Text('Duplicate to Custom'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          );
+        },
+      ),
     ]);
   }
 }

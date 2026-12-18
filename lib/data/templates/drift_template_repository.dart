@@ -65,6 +65,44 @@ class DriftTemplateRepository implements TemplateRepository {
     );
   }
 
+
+  @override
+  Future<void> renameForEvent(String eventId, String templateId, String name) async {
+    final normalized = name.trim();
+    if (normalized.isEmpty) throw ArgumentError('Template name cannot be empty.');
+    final updated = await (_database.update(_database.templates)
+          ..where((row) =>
+              row.id.equals(templateId) &
+              row.eventId.equals(eventId) &
+              row.sourceType.equals('custom')))
+        .write(TemplatesCompanion(
+          name: Value(normalized),
+          updatedAt: Value(DateTime.now().toUtc()),
+        ));
+    if (updated != 1) {
+      throw StateError('Only custom templates owned by this event can be renamed.');
+    }
+  }
+
+  @override
+  Future<void> deleteForEvent(String eventId, String templateId) async {
+    final row = await (_database.select(_database.templates)
+          ..where((item) =>
+              item.id.equals(templateId) & item.eventId.equals(eventId)))
+        .getSingleOrNull();
+    if (row == null) throw StateError('Template does not belong to this event.');
+    if (row.sourceType != 'custom') {
+      throw StateError('Built-in templates cannot be deleted.');
+    }
+    if (row.isActive) {
+      throw StateError('Select another template before deleting the active template.');
+    }
+    await (_database.delete(_database.templates)
+          ..where((item) =>
+              item.id.equals(templateId) & item.eventId.equals(eventId)))
+        .go();
+  }
+
   @override
   Future<void> setActive(String eventId, String templateId) async {
     await _database.transaction(() async {

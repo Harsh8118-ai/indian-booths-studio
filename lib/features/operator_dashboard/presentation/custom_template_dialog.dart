@@ -141,7 +141,7 @@ class _CustomTemplateDialogState extends ConsumerState<CustomTemplateDialog> {
                       border: Border.all(color: Theme.of(context).colorScheme.primary, width: 1.5),
                     ),
                     alignment: Alignment.center,
-                    child: Text('PHOTO \${slot.slotIndex + 1}',
+                    child: Text('PHOTO ${slot.slotIndex + 1}',
                       style: Theme.of(context).textTheme.labelSmall),
                   ),
                 ),
@@ -165,14 +165,14 @@ class _CustomTemplateDialogState extends ConsumerState<CustomTemplateDialog> {
           max: safeMax.toDouble(),
           onChanged: _saving ? null : (next) => changed(next.round()),
         )),
-        SizedBox(width: 48, child: Text('\$value px', textAlign: TextAlign.end,
+        SizedBox(width: 48, child: Text('$value px', textAlign: TextAlign.end,
           style: Theme.of(context).textTheme.labelSmall)),
       ]);
     }
 
     return ExpansionTile(
-      title: Text('Photo slot \${index + 1}'),
-      subtitle: Text('\${slot.widthPx} × \${slot.heightPx} px • X \${slot.xPx}, Y \${slot.yPx}'),
+      title: Text('Photo slot ${index + 1}'),
+      subtitle: Text('${slot.widthPx} × ${slot.heightPx} px • X ${slot.xPx}, Y ${slot.yPx}'),
       childrenPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
       children: [
         slider('X', slot.xPx, 0, format.widthPx - slot.widthPx, (value) =>
@@ -207,7 +207,7 @@ class _CustomTemplateDialogState extends ConsumerState<CustomTemplateDialog> {
               fitMode: slot.fitMode == PhotoSlotFitMode.cover
                 ? PhotoSlotFitMode.contain : PhotoSlotFitMode.cover,
             )),
-            child: Text('Image fit: \${slot.fitMode.name} (change)'),
+            child: Text('Image fit: ${slot.fitMode.name} (change)'),
           ),
         ),
       ],
@@ -244,8 +244,11 @@ class _CustomTemplateDialogState extends ConsumerState<CustomTemplateDialog> {
       title: const Text('Create Custom Template'),
       content: SizedBox(
         width: 440,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 680),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             TextField(controller: _nameController, autofocus: true, maxLength: 40,
@@ -294,7 +297,8 @@ class _CustomTemplateDialogState extends ConsumerState<CustomTemplateDialog> {
             const SizedBox(height: AppSpacing.sm),
             Text('${format.label} • $count photo slots • 300 DPI • ${format.widthPx} × ${format.heightPx} px',
               style: Theme.of(context).textTheme.bodySmall),
-          ],
+            ],
+          ),
         ),
       ),
       actions: [

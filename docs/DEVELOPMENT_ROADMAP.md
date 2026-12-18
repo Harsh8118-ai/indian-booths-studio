@@ -149,3 +149,13 @@
 - Added periodic refresh of the active event's approved gallery, allowing newly approved photos and removals to appear while the slideshow is running.
 - Preserves the currently displayed photo across refreshes when it remains approved; safely clamps the index when the gallery shrinks.
 - Refresh polling is cancelled when the slideshow screen is disposed.
+
+
+### Custom Template Editor v1.4 (2026-12-18)
+
+- Expanded custom template creation from preset-only layouts to a visual slot editor.
+- Added a proportional print-canvas preview for both 4×6 and 2×6 formats.
+- Operators can independently adjust each photo slot's X/Y position, width, height, and cover/contain fit mode.
+- Slot edits are constrained to the print canvas and validated before event-scoped persistence.
+- The editor uses a scrollable constrained dialog so the preview and per-slot controls remain usable on smaller displays.
+- Overlap between photo slots is intentionally permitted to support layered creative layouts; operators should inspect the preview before activation.

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,7 +35,6 @@ class _PhotoEditorDialogState extends ConsumerState<PhotoEditorDialog> {
   String _filter = 'none';
   bool _saving = false;
   String? _error;
-  String? _previewPath;
 
   EditRecipe get _recipe => EditRecipe(
     brightness: _brightness,
@@ -59,10 +59,8 @@ class _PhotoEditorDialogState extends ConsumerState<PhotoEditorDialog> {
       final relativeOriginal = p.relative(widget.originalPath, from: workspace);
       final sessionDir = p.dirname(relativeOriginal);
       final editedRelative = p.join(sessionDir, 'Edited', outputName);
-      final editedFile = await storage.resolveScopedFile(
-        eventId: widget.eventId,
-        relativePath: editedRelative,
-      );
+      // Resolve the target through the event-scoped storage service before writing.
+      await storage.resolveScopedFile(eventId: widget.eventId, relativePath: editedRelative);
       tempPath = p.join(Directory.systemTemp.path, 'ibs_edit_${const Uuid().v4()}.jpg');
       final output = await ref.read(imageProcessorProvider).applyRecipe(
         originalFilePath: widget.originalPath,
@@ -102,16 +100,11 @@ class _PhotoEditorDialogState extends ConsumerState<PhotoEditorDialog> {
     }
   }
 
-  String _encodeRecipe(EditRecipe recipe) {
-    final values = recipe.toJson().entries
-        .map((entry) => '"${entry.key}":${entry.value is String ? '"${entry.value}"' : entry.value}')
-        .join(',');
-    return '{$values}';
-  }
+  String _encodeRecipe(EditRecipe recipe) => jsonEncode(recipe.toJson());
 
   @override
   Widget build(BuildContext context) {
-    final preview = _previewPath ?? widget.originalPath;
+    final preview = widget.originalPath;
     return AlertDialog(
       title: const Text('Photo Editor'),
       content: SizedBox(

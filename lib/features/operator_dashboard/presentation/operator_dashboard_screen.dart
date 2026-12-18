@@ -695,6 +695,9 @@ class _GalleryTab extends ConsumerWidget {
                 child: _GallerySessionCard(
                   eventId: event.id,
                   expiryMinutes: event.settings.qrExpiryMinutes,
+                  printFormat: event.settings.printFormat,
+                  printCopies: event.settings.defaultPrintCopies,
+                  printApprovalMode: event.settings.printApprovalMode,
                   session: session,
                   onChanged: () => ref.invalidate(_gallerySessionsProvider(event.id)),
                 ),
@@ -779,10 +782,13 @@ final _gallerySessionsProvider = FutureProvider.family<List<_GallerySession>, St
 });
 
 class _GallerySessionCard extends ConsumerWidget {
-  const _GallerySessionCard({required this.eventId, required this.expiryMinutes, required this.session, required this.onChanged});
+  const _GallerySessionCard({required this.eventId, required this.expiryMinutes, required this.printFormat, required this.printCopies, required this.printApprovalMode, required this.session, required this.onChanged});
 
   final String eventId;
   final int expiryMinutes;
+  final PrintFormat printFormat;
+  final int printCopies;
+  final PrintApprovalMode printApprovalMode;
   final _GallerySession session;
   final VoidCallback onChanged;
 
@@ -870,6 +876,66 @@ class _GallerySessionCard extends ConsumerWidget {
                   },
                   icon: Icon(session.approved ? Icons.visibility_off : Icons.slideshow),
                   label: Text(session.approved ? 'Remove from Slideshow' : 'Approve for Slideshow'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: session.sharePath == null ? null : () async {
+                    try {
+                      final queue = ref.read(printQueueManagerProvider);
+                      final job = await queue.enqueue(
+                        eventId: eventId,
+                        sessionId: session.id,
+                        relativeFilePath: session.sharePath!,
+                        format: printFormat,
+                        copies: printCopies,
+                        approvalMode: printApprovalMode,
+                      );
+                      if (job.status == PrintJobStatus.pending) {
+                        await queue.processNext();
+                      }
+                      onChanged();
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(
+                            job.status == PrintJobStatus.awaitingApproval
+                              ? 'Print job queued and waiting for guest approval.'
+                              : 'Print job submitted. Verify the physical output in the printer queue.',
+                          )),
+                        );
+                      }
+                    } catch (error) {
+                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Could not queue print: $error')),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.print_outlined),
+                  label: const Text('Queue Print'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: session.sharePath == null ? null : () async {
+                    try {
+                      final queue = ref.read(printQueueManagerProvider);
+                      final jobs = await queue.jobsForEvent(eventId);
+                      final waiting = jobs.where((job) =>
+                        job.sessionId == session.id &&
+                        job.status == PrintJobStatus.awaitingApproval).toList();
+                      if (waiting.isEmpty) throw StateError('No print job is waiting for approval.');
+                      await queue.approve(waiting.first.id);
+                      final result = await queue.processNext();
+                      onChanged();
+                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(result?.status == PrintJobStatus.needsVerification
+                          ? 'Print submitted. Verify the physical output.'
+                          : 'Print queue updated: ${result?.status.label ?? 'No job processed'}')),
+                      );
+                    } catch (error) {
+                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Approval failed: $error')),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.verified_outlined),
+                  label: const Text('Approve & Print'),
                 ),
                 OutlinedButton.icon(
                   onPressed: session.compositionPath == null ? null : () async {

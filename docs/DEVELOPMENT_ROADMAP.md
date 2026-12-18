@@ -114,3 +114,12 @@
 - Added an operator launch control in the event gallery. Launch is disabled when the event's slideshow setting is disabled.
 - Android secondary-display / native Presentation support remains a later hardware-specific enhancement; current implementation presents fullscreen on the app's active display.
 - Physical tablet/display testing remains pending.
+
+
+### Image Processing Engine implementation notes (2026-12-18)
+
+- Replaced the placeholder image processor with a non-destructive raster pipeline that reads originals and writes a separate output file.
+- Added isolate-based decode, adjustment and encoding so pixel processing does not block the UI isolate.
+- Added brightness, contrast, saturation, warmth, curated V1 presets (vivid, warm, cool, monochrome, sepia), rotation, horizontal mirroring and restrained softening controls.
+- Edit recipes expose JSON serialization for capture metadata persistence. AI transformations remain disabled.
+- The current softening control is a subtle global blur blend, not face-aware skin retouching. A dedicated editor UI, event-scoped recipe persistence and overlay/prop editor remain to be integrated.

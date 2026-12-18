@@ -88,3 +88,12 @@
 - Completed capture-to-composition integration: when the configured shot count is reached, the app generates a print-ready composition, stores it in that session's isolated Final folder, and records its relative path in SQLite.
 - Automated tests cover catalog geometry and composition output. Custom template asset upload/management, guest review/approval, sharing, and physical printer output remain subsequent work.
 - Physical Android camera and print-quality validation remain required before commercial deployment.
+
+
+### Guest Review, Gallery & Local QR Sharing implementation notes (2026-12-18)
+
+- Replaced the placeholder Gallery tab with event-scoped session retrieval from SQLite, showing original frames, available final compositions, capture status, and session timestamps.
+- Added operator review completion and slideshow approval controls backed by the existing session fields.
+- Added a local HTTP share server bound to the booth's LAN interface. Share tokens are random, event/session scoped, persisted in `sharing_records`, expire according to event QR settings, support revocation, and count successful downloads.
+- Added QR presentation for final compositions. Guest devices must be connected to the same local network as the booth; the server does not upload photos to a cloud service.
+- Remaining validation: test LAN address selection and Android network behavior on a physical device; verify guest download from a second device and test expiry/revocation under real event Wi-Fi conditions.

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../../domain/printing/printer_adapter.dart';
+import '../../../domain/processing/image_processor.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../app/providers/studio_providers.dart';
@@ -46,6 +47,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   String? _compositionRelativePath;
   bool _sharing = false;
   bool _printing = false;
+  bool _filtering = false;
+  String _selectedGuestFilter = 'none';
 
   MobileCameraDriver get _driver => ref.read(mobileCameraDriverProvider);
 
@@ -351,6 +354,15 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
             child: Container(color: Colors.white, padding: const EdgeInsets.all(AppSpacing.sm),
               child: Image.file(File(_compositionPath!), fit: BoxFit.contain, width: double.infinity)),
           ),
+          const SizedBox(height: AppSpacing.lg),
+          const Align(alignment: Alignment.centerLeft, child: Text('Choose your look', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600))),
+          const SizedBox(height: AppSpacing.sm),
+          if (_filtering) const LinearProgressIndicator(),
+          Wrap(spacing: AppSpacing.xs, runSpacing: AppSpacing.xs, children: [
+            for (final option in const [('none', 'Original'), ('vivid', 'Vivid'), ('warm', 'Warm'), ('cool', 'Cool'), ('mono', 'B&W'), ('sepia', 'Vintage')])
+              ChoiceChip(label: Text(option.$2), selected: _selectedGuestFilter == option.$1, onSelected: _filtering ? null : (_) => _applyGuestFilter(event, option.$1)),
+          ]),
+          if (_filtering) const Padding(padding: EdgeInsets.only(top: AppSpacing.xs), child: Text('Updating your print preview...', style: TextStyle(color: Colors.white70))),
           const SizedBox(height: AppSpacing.md),
           SizedBox(height: 84, child: ListView.separated(
             scrollDirection: Axis.horizontal, itemCount: _photos.length,
@@ -361,16 +373,45 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
           Wrap(alignment: WrapAlignment.center, spacing: AppSpacing.sm, runSpacing: AppSpacing.sm, children: [
             if (settings.allowRetakes && _retakesUsed < settings.maxRetakes)
               OutlinedButton.icon(onPressed: _capturing || _printing || _sharing ? null : () => _capture(isRetake: true), icon: const Icon(Icons.refresh), label: const Text('Retake Last Photo')),
-            FilledButton.icon(onPressed: _sharing ? null : () => _shareGuestPhoto(event), icon: const Icon(Icons.qr_code_2), label: Text(_sharing ? 'Preparing QR...' : 'Get Photo QR')),
-            FilledButton.tonalIcon(onPressed: _printing ? null : () => _printGuestPhoto(event), icon: const Icon(Icons.print_outlined), label: Text(_printing ? 'Preparing Print...' : 'Print My Photos')),
+            FilledButton.icon(onPressed: _sharing || _filtering ? null : () => _shareGuestPhoto(event), icon: const Icon(Icons.qr_code_2), label: Text(_sharing ? 'Preparing QR...' : 'Get Photo QR')),
+            FilledButton.tonalIcon(onPressed: _printing || _filtering ? null : () => _printGuestPhoto(event), icon: const Icon(Icons.print_outlined), label: Text(_printing ? 'Preparing Print...' : 'Print My Photos')),
           ]),
           const SizedBox(height: AppSpacing.md),
-          OutlinedButton.icon(onPressed: _capturing || _printing || _sharing ? null : _finishSession, icon: const Icon(Icons.done_all), label: const Text('Done - Start New Session')),
+          OutlinedButton.icon(onPressed: _capturing || _printing || _sharing || _filtering ? null : _finishSession, icon: const Icon(Icons.done_all), label: const Text('Done - Start New Session')),
         ],
       )),
     )));
   }
 
+  Future<void> _applyGuestFilter(StudioEvent event, String filterId) async {
+    if (_filtering || _sessionId == null || _sessionTemplate == null) return;
+    setState(() { _filtering = true; _selectedGuestFilter = filterId; });
+    final temporaryFiles = <File>[];
+    try {
+      final processor = ref.read(imageProcessorProvider);
+      final processedPaths = <String>[];
+      for (var index = 0; index < _photos.length; index++) {
+        final tempPath = p.join(Directory.systemTemp.path, 'ibs_guest_filter_${_uuid.v4()}.jpg');
+        temporaryFiles.add(File(tempPath));
+        processedPaths.add(await processor.applyRecipe(originalFilePath: _photos[index].absolutePath, outputFilePath: tempPath, recipe: EditRecipe(filterId: filterId)));
+      }
+      final tempComposition = p.join(Directory.systemTemp.path, 'ibs_guest_composition_${_uuid.v4()}.jpg');
+      temporaryFiles.add(File(tempComposition));
+      final storage = ref.read(mediaStorageServiceProvider);
+      final overlays = await resolveTemplateOverlayPaths(storage: storage, eventId: event.id, template: _sessionTemplate!);
+      final result = await ref.read(templateCompositionServiceProvider).compose(template: _sessionTemplate!, photoPaths: processedPaths, outputPath: tempComposition, overlayAssetPaths: overlays);
+      final bytes = await File(result.outputPath).readAsBytes();
+      final stored = await storage.writeSessionMediaAtomically(eventId: event.id, sessionId: _sessionId!, folder: SessionMediaFolder.finalOutput, fileName: 'composition_${filterId}_${_uuid.v4()}.jpg', bytes: bytes);
+      final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+      await ref.read(studioDatabaseProvider).customStatement('UPDATE sessions SET final_composition_path = ?, state = ?, updated_at = ? WHERE id = ? AND event_id = ?', [stored.relativePath, 'reviewing', now, _sessionId, event.id]);
+      if (mounted) setState(() { _compositionPath = stored.absolutePath; _compositionRelativePath = stored.relativePath; });
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not apply this look: $error')));
+    } finally {
+      for (final file in temporaryFiles) { if (await file.exists()) await file.delete(); }
+      if (mounted) setState(() => _filtering = false);
+    }
+  }
   Future<void> _shareGuestPhoto(StudioEvent event) async {
     if (_sharing || _sessionId == null || _compositionRelativePath == null) return;
     setState(() => _sharing = true);

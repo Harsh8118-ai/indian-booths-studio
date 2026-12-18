@@ -196,3 +196,11 @@
 - Added guest QR delivery using the event-scoped local share server and configured expiry. Guests are told they must use the booth's Wi-Fi network.
 - Added guest print request flow backed by the durable print queue, including explicit guest approval when the event uses guest-approval mode and clear submission/verification messaging.
 - Added a Done action to close the completed session and return to a fresh capture session.
+
+
+### Guest Looks & Filter Preview v1 (2026-12-18)
+
+- Added guest-selectable Original, Vivid, Warm, Cool, Black & White, and Vintage/Sepia looks in the final review stage.
+- Selecting a look regenerates the print composition with the active event template and overlays, then refreshes the preview.
+- Processing runs through the existing isolate-based image processor. Guest edits are non-destructive: original capture files are never overwritten and preview variants are stored as separate session outputs.
+- Print and QR delivery actions are disabled while a new preview is being rendered to prevent stale-output delivery.

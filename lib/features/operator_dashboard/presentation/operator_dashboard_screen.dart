@@ -21,6 +21,7 @@ import '../../../shared/widgets/studio_nav_rail.dart';
 import '../../../shared/widgets/studio_status_badge.dart';
 import '../../events/application/event_controller.dart';
 import 'photo_editor_dialog.dart';
+import 'custom_template_dialog.dart';
 import 'overlay_manager_dialog.dart';
 import '../../operator_auth/application/operator_auth_controller.dart';
 import '../../../domain/templates/template_catalog.dart';
@@ -671,7 +672,25 @@ class _TemplatesTab extends ConsumerWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       SectionHeader(title: 'Template Library', subtitle: 'Choose the print layout used for new capture sessions.', trailing: StudioStatusBadge(label: event.settings.printFormat.label, tone: StudioBadgeTone.accent)),
       const SizedBox(height: AppSpacing.md),
-      FutureBuilder<TemplateDefinition?>(
+      Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: [
+          StudioButton(
+            label: 'Create Custom Template',
+            icon: Icons.add_box_outlined,
+            onPressed: () async {
+              final created = await showDialog<bool>(
+                context: context,
+                builder: (_) => CustomTemplateDialog(event: event),
+              );
+              if (created == true) {
+                ref.invalidate(_eventTemplatesProvider(event.id));
+                ref.invalidate(_activeTemplateIdProvider(event.id));
+              }
+            },
+          ),
+          FutureBuilder<TemplateDefinition?>(
         future: _resolveActiveTemplate(ref, event),
         builder: (context, snapshot) {
           final template = snapshot.data;
@@ -694,6 +713,8 @@ class _TemplatesTab extends ConsumerWidget {
             ),
           );
         },
+          ),
+        ],
       ),
       const SizedBox(height: AppSpacing.lg),
       templates.when(
@@ -714,7 +735,12 @@ class _TemplatesTab extends ConsumerWidget {
               StudioButton(label: selected ? 'Selected' : 'Use This Template', icon: selected ? Icons.check_circle : Icons.check, variant: selected ? StudioButtonVariant.tonal : StudioButtonVariant.primary, onPressed: selected ? null : () async {
                 try {
                   final repository = ref.read(templateRepositoryProvider);
-                  await repository.saveForEvent(event.id, TemplateDefinition(id: template.id, name: template.name, printFormat: template.printFormat, canvasWidthPx: template.canvasWidthPx, canvasHeightPx: template.canvasHeightPx, dpi: template.dpi, photoSlots: template.photoSlots, eventId: event.id, isBuiltin: template.isBuiltin));
+                  if (!template.isBuiltin || template.eventId == event.id) {
+                    await repository.setActive(event.id, template.id);
+                  } else {
+                    await repository.saveForEvent(event.id, TemplateDefinition(id: template.id, name: template.name, printFormat: template.printFormat, canvasWidthPx: template.canvasWidthPx, canvasHeightPx: template.canvasHeightPx, dpi: template.dpi, photoSlots: template.photoSlots, eventId: event.id, isBuiltin: true));
+                    await repository.setActive(event.id, template.id);
+                  }
                   await repository.setActive(event.id, template.id);
                   ref.invalidate(_eventTemplatesProvider(event.id));
                   ref.invalidate(_activeTemplateIdProvider(event.id));

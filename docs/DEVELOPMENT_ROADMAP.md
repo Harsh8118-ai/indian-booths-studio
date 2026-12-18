@@ -237,3 +237,12 @@
 - Theme choice is stored with the owning event's guest branding metadata, preserving isolation across events and existing branding fields.
 - Added an in-dialog visual swatch preview so operators can compare the selected palette before saving.
 - Existing logo and copy customizations remain intact; blank fields continue to use the default kiosk content.
+
+
+### Guest Kiosk Interaction & Theme Runtime v2 (2026-12-18)
+
+- Applied all five saved event palette presets to the guest welcome and pre-capture instruction screens, including backgrounds, surfaces, accents, typography and icon treatments.
+- Removed the placeholder one-pixel theme icon and made the welcome screen's attract copy rotate periodically when guests are not interacting.
+- Added a 90-second inactivity return on the static pre-capture instruction screen. Pointer activity resets the countdown; entering camera capture cancels the timer so an active session is never interrupted.
+- Improved the pre-capture step cards, event logo presentation, theme-aware controls and timeout messaging. The timeout currently applies only before capture; capture, editing, printing and QR flows are deliberately excluded from automatic reset.
+- Full kiosk inactivity policy, configurable timeout, and physical touch-device validation remain in the final verification batch.

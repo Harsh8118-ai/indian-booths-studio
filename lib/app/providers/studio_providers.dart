@@ -12,7 +12,7 @@ import '../../domain/camera/camera_driver.dart';
 import '../../domain/events/event_repository.dart';
 import '../../domain/printing/printer_adapter.dart';
 import '../../domain/settings/app_settings.dart';
-import '../../hardware/camera/unconfigured_camera_driver.dart';
+import '../../hardware/camera/mobile_camera_driver.dart';
 import '../../hardware/printing/unconfigured_printer_adapter.dart';
 
 final studioLoggerProvider = Provider<StudioLogger>((ref) {

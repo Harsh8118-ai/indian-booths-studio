@@ -1,4 +1,3 @@
-import '../events/event_models.dart';
 import 'template_models.dart';
 
 abstract interface class TemplateRepository {

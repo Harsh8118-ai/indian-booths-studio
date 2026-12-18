@@ -17,6 +17,7 @@ import '../../domain/settings/app_settings.dart';
 import '../../domain/templates/template_repository.dart';
 import '../../hardware/camera/mobile_camera_driver.dart';
 import '../../hardware/printing/unconfigured_printer_adapter.dart';
+import '../../hardware/sharing/local_share_server.dart';
 
 final studioLoggerProvider = Provider<StudioLogger>((ref) {
   return StudioLogger();
@@ -81,3 +82,13 @@ final templateRepositoryProvider = Provider<TemplateRepository>((ref) {
 });
 
 final templateCompositionServiceProvider = Provider<TemplateCompositionService>((ref) => const TemplateCompositionService());
+
+
+final localShareServerProvider = Provider<LocalShareServer>((ref) {
+  final server = LocalShareServer(
+    database: ref.watch(studioDatabaseProvider),
+    storage: ref.watch(mediaStorageServiceProvider),
+  );
+  ref.onDispose(server.dispose);
+  return server;
+});

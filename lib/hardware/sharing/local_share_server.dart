@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/storage/media_storage_service.dart';
@@ -94,6 +95,7 @@ class LocalShareServer {
       return;
     }
     final token = segments[1];
+    var responseStarted = false;
     try {
       final rows = await _database.customSelect(
         'SELECT id, event_id, target_file_path, expires_at, revoked '
@@ -134,8 +136,9 @@ class LocalShareServer {
           extension.endsWith('.png') ? 'png' : 'jpeg',
         )
         ..set(HttpHeaders.cacheControlHeader, 'no-store')
-        ..set(HttpHeaders.xContentTypeOptionsHeader, 'nosniff')
-        ..set(HttpHeaders.contentDispositionHeader, 'inline');
+        ..set('X-Content-Type-Options', 'nosniff')
+        ..set('Content-Disposition', 'inline');
+      responseStarted = true;
       await file.openRead().pipe(request.response);
       await _database.customStatement(
         'UPDATE sharing_records SET download_count = download_count + 1, updated_at = ? WHERE id = ?',
@@ -143,11 +146,14 @@ class LocalShareServer {
       );
     } catch (error, stack) {
       debugPrint('Local share request failed: $error\n$stack');
-      if (!request.response.headersSent) {
+      if (!responseStarted) {
         request.response
           ..statusCode = HttpStatus.internalServerError
           ..write('Unable to deliver this photo.');
         await request.response.close();
+      } else {
+        final socket = await request.response.detachSocket();
+        socket.destroy();
       }
     }
   }

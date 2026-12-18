@@ -96,7 +96,7 @@ class DriftTemplateRepository implements TemplateRepository {
     final decoded = jsonDecode(row.slotsJson);
     // Older database records stored the photo-slot array directly.
     final Map<String, dynamic> document = decoded is List
-        ? {'slots': decoded, 'overlays': const []}
+        ? {'slots': decoded, 'overlays': const <dynamic>[]}
         : decoded as Map<String, dynamic>;
     final rawSlots = document['slots'] as List<dynamic>;
     final slots = rawSlots.map((raw) {
@@ -114,7 +114,7 @@ class DriftTemplateRepository implements TemplateRepository {
         ),
       );
     }).toList(growable: false);
-    final rawOverlays = (document['overlays'] as List<dynamic>? ?? const <dynamic>[]);
+    final rawOverlays = document['overlays'] as List<dynamic>? ?? const <dynamic>[];
     final overlays = rawOverlays.map((raw) {
       final map = raw as Map<String, dynamic>;
       return TemplateOverlayLayer(

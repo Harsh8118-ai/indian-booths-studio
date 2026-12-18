@@ -12,6 +12,7 @@ import '../../data/templates/drift_template_repository.dart';
 import '../../domain/camera/camera_driver.dart';
 import '../../domain/events/event_repository.dart';
 import '../../domain/printing/printer_adapter.dart';
+import '../../domain/processing/template_composition_service.dart';
 import '../../domain/settings/app_settings.dart';
 import '../../domain/templates/template_repository.dart';
 import '../../hardware/camera/mobile_camera_driver.dart';
@@ -78,3 +79,5 @@ final printerAdapterProvider = Provider<PrinterAdapter>((ref) {
 final templateRepositoryProvider = Provider<TemplateRepository>((ref) {
   return DriftTemplateRepository(ref.watch(studioDatabaseProvider));
 });
+
+final templateCompositionServiceProvider = Provider<TemplateCompositionService>((ref) => const TemplateCompositionService());

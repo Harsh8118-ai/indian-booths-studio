@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/events/presentation/event_selection_screen.dart';
 import '../../features/capture/presentation/capture_screen.dart';
+import '../../features/guest/presentation/guest_ready_screen.dart';
 import '../../features/operator_auth/application/operator_auth_controller.dart';
 import '../../features/operator_auth/presentation/operator_login_screen.dart';
 import '../../features/operator_dashboard/presentation/operator_dashboard_screen.dart';
@@ -19,6 +20,7 @@ abstract final class AppRoutes {
   static const String operatorDashboard = '/operator/dashboard';
   static const String operatorEvents = '/operator/events';
   static const String operatorSettings = '/operator/settings';
+  static const String guestReady = '/guest/ready';
   static const String operatorCapture = '/operator/capture';
   static const String operatorSlideshow = '/operator/slideshow';
 }
@@ -82,6 +84,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.operatorEvents,
         builder: (context, state) => const EventSelectionScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.guestReady,
+        builder: (context, state) => const GuestReadyScreen(),
       ),
       GoRoute(
         path: AppRoutes.operatorCapture,

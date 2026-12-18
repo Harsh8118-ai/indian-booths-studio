@@ -179,3 +179,11 @@
 - Added layer ordering controls to send an overlay backward or bring it forward; z-index remains persisted with the template.
 - Canvas preview now includes photo-slot placeholders beneath the overlay stack, making it easier to judge frame and decorative placement before saving.
 - Existing precise position, width, opacity and rotation sliders remain available for fine adjustments.
+
+
+### Guest Kiosk Experience v1 (2026-12-18)
+
+- Rebuilt the guest welcome screen as a branded, event-aware kiosk landing page with responsive layout, event status, experience mode, shot count, countdown and print format.
+- Added a guest pre-capture instruction screen explaining the capture sequence and providing a clear transition into the camera.
+- Added a dedicated guest route outside the operator-authentication guard; operator tools remain protected.
+- Polished the capture screen with guest-facing pose guidance and clearer completion messaging while preserving the existing event-scoped capture workflow.

@@ -430,6 +430,11 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
                     padding: const EdgeInsets.all(AppSpacing.lg),
                     child: Column(
                       children: [
+                        Text(
+                          _photos.length >= target ? 'Your photo set is ready!' : 'Look at the camera and get ready to pose',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [

@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-
 import '../../../app/router/app_router.dart';
 import '../../../core/config/app_constants.dart';
 import '../../../core/design_system/app_colors.dart';
@@ -14,183 +13,116 @@ import '../../operator_auth/application/operator_auth_controller.dart';
 
 class WelcomeScreen extends ConsumerWidget {
   const WelcomeScreen({super.key});
-
-  void _handleStartExperience(BuildContext context, bool hasActiveEvent) {
-    if (!hasActiveEvent) {
-      showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Event Setup Required'),
-          content: const Text(
-            'No active event workspace is selected yet. Open Operator Access '
-            'to create or activate an event before starting guest sessions.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Close'),
-            ),
-            FilledButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                context.go(AppRoutes.operatorLogin);
-              },
-              child: const Text('Operator Access'),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
-
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Capture Pipeline Pending Phase 1A'),
-        content: const Text(
-          'Your active event is ready, and the guest capture flow '
-          '(live camera preview, countdown sequence, and 300 DPI composition) '
-          'will be enabled once Phase 1A Camera & Capture Engines are integrated.',
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Understood'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final textTheme = Theme.of(context).textTheme;
-    final eventsState = ref.watch(eventControllerProvider);
-    final authState = ref.watch(operatorAuthProvider);
-    final activeEvent = eventsState.activeEvent;
-
+    final event = ref.watch(eventControllerProvider).activeEvent;
+    final auth = ref.watch(operatorAuthProvider);
+    final theme = Theme.of(context);
+    final settings = event?.settings;
     return Scaffold(
       backgroundColor: AppColors.ivoryBackground,
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: AppSpacing.md,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  StudioStatusBadge(
-                    label: activeEvent != null
-                        ? activeEvent.name
-                        : 'No Active Event',
-                    tone: activeEvent != null
-                        ? StudioBadgeTone.accent
-                        : StudioBadgeTone.neutral,
-                    icon: activeEvent != null
-                        ? Icons.event_available_outlined
-                        : Icons.event_busy_outlined,
-                  ),
-                  StudioButton(
-                    label: authState.isAuthenticated
-                        ? 'Operator Dashboard'
-                        : 'Operator Access',
-                    icon: Icons.admin_panel_settings_outlined,
-                    variant: StudioButtonVariant.secondary,
-                    onPressed: () {
-                      context.go(
-                        authState.isAuthenticated
-                            ? AppRoutes.operatorDashboard
-                            : AppRoutes.operatorLogin,
-                      );
-                    },
-                  ),
-                ],
+        child: LayoutBuilder(builder: (context, constraints) {
+          final compact = constraints.maxWidth < 600;
+          return Stack(children: [
+            Positioned(
+              top: compact ? -90 : -150, right: compact ? -90 : -150,
+              child: Container(
+                width: compact ? 260 : 420, height: compact ? 260 : 420,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.mutedOliveSoft.withValues(alpha: .65)),
               ),
             ),
-            Expanded(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 640),
-                    child: StudioCard(
-                      padding: const EdgeInsets.all(AppSpacing.xxl),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 64,
-                            height: 64,
-                            decoration: BoxDecoration(
-                              color: AppColors.warmGreySurface,
-                              borderRadius:
-                                  BorderRadius.circular(AppSpacing.radiusLg),
-                              border:
-                                  Border.all(color: AppColors.hairlineBorder),
-                            ),
-                            child: const Icon(
-                              Icons.photo_camera_front_outlined,
-                              size: 30,
-                              color: AppColors.charcoalInk,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.lg),
-                          Text(
-                            AppConstants.brandOwner.toUpperCase(),
-                            style: textTheme.labelMedium?.copyWith(
-                              letterSpacing: 2.2,
-                              color: AppColors.mutedOliveDark,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            activeEvent?.name ?? AppConstants.appName,
-                            textAlign: TextAlign.center,
-                            style: textTheme.displaySmall,
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            activeEvent != null
-                                ? '${activeEvent.settings.experienceMode.label} • '
-                                    '${activeEvent.settings.photosPerSession} Photos • '
-                                    '${activeEvent.settings.printFormat.label}'
-                                : 'Welcome to Indian Booths Studio. Tap Operator Access '
-                                    'to configure an event workspace and booth settings.',
-                            textAlign: TextAlign.center,
-                            style: textTheme.bodyLarge?.copyWith(
-                              color: AppColors.charcoalSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.xl),
-                          StudioButton(
-                            label: 'Start Photo Experience',
-                            icon: Icons.touch_app_outlined,
-                            largeKiosk: true,
-                            isExpanded: true,
-                            onPressed: () => _handleStartExperience(
-                              context,
-                              activeEvent != null,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            'Offline-First Kiosk Mode • Administrative settings remain locked',
-                            textAlign: TextAlign.center,
-                            style: textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
+            Column(children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+                child: Row(children: [
+                  Container(
+                    width: 42, height: 42,
+                    decoration: BoxDecoration(color: AppColors.charcoalInk, borderRadius: BorderRadius.circular(13)),
+                    child: const Icon(Icons.camera_alt_outlined, color: Colors.white),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('INDIAN BOOTHS', style: theme.textTheme.labelLarge?.copyWith(letterSpacing: 1.8, fontWeight: FontWeight.w700)),
+                    Text('STUDIO EXPERIENCE', style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4, color: AppColors.charcoalSecondary)),
+                  ])),
+                  IconButton(
+                    tooltip: auth.isAuthenticated ? 'Operator dashboard' : 'Operator access',
+                    onPressed: () => context.go(auth.isAuthenticated ? AppRoutes.operatorDashboard : AppRoutes.operatorLogin),
+                    icon: const Icon(Icons.admin_panel_settings_outlined),
+                  ),
+                ]),
+              ),
+              Expanded(child: Center(child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    StudioStatusBadge(
+                      label: event == null ? 'BOOTH IS GETTING READY' : 'YOU ARE AT A LIVE EVENT',
+                      tone: event == null ? StudioBadgeTone.warning : StudioBadgeTone.success,
+                      icon: event == null ? Icons.event_busy_outlined : Icons.auto_awesome_outlined,
                     ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(event?.name ?? AppConstants.appName, textAlign: TextAlign.center,
+                      style: theme.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700, height: 1.08)),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      event == null ? 'A photo experience made for the moments worth remembering.' : 'Step in, strike a pose and make a memory.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleMedium?.copyWith(color: AppColors.charcoalSecondary),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    if (event != null)
+                      StudioCard(padding: const EdgeInsets.all(AppSpacing.lg), child: Wrap(
+                        alignment: WrapAlignment.spaceEvenly, runSpacing: AppSpacing.md,
+                        children: [
+                          _ExperienceDetail(icon: Icons.camera_alt_outlined, label: 'EXPERIENCE', value: settings!.experienceMode.label),
+                          _ExperienceDetail(icon: Icons.photo_library_outlined, label: 'YOUR PHOTOS', value: '${settings.photosPerSession} shots'),
+                          _ExperienceDetail(icon: Icons.timer_outlined, label: 'COUNTDOWN', value: '${settings.countdownSeconds} seconds'),
+                          _ExperienceDetail(icon: Icons.print_outlined, label: 'PRINT', value: settings.printFormat.label),
+                        ],
+                      ))
+                    else
+                      const StudioCard(child: Padding(
+                        padding: EdgeInsets.all(AppSpacing.md),
+                        child: Text('The booth is not configured yet. Please ask the event host to prepare the experience.', textAlign: TextAlign.center),
+                      )),
+                    const SizedBox(height: AppSpacing.xl),
+                    SizedBox(width: compact ? double.infinity : 420, child: StudioButton(
+                      label: event == null ? 'Experience Coming Soon' : 'Start Your Photo Experience',
+                      icon: Icons.arrow_forward_rounded, largeKiosk: true, isExpanded: true,
+                      onPressed: event == null ? null : () => context.push(AppRoutes.guestReady),
+                    )),
+                    const SizedBox(height: AppSpacing.md),
+                    Text('A LITTLE MOMENT. A LIFETIME OF MEMORIES.', textAlign: TextAlign.center,
+                      style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.6, color: AppColors.charcoalSecondary)),
+                  ],
+                )),
+              ))),
+              Padding(padding: const EdgeInsets.all(AppSpacing.md), child: Text(
+                'Please ask the booth attendant if you need assistance.',
+                style: theme.textTheme.bodySmall?.copyWith(color: AppColors.charcoalSecondary),
+              )),
+            ]),
+          ]);
+        }),
       ),
     );
   }
+}
+
+class _ExperienceDetail extends StatelessWidget {
+  const _ExperienceDetail({required this.icon, required this.label, required this.value});
+  final IconData icon;
+  final String label;
+  final String value;
+  @override
+  Widget build(BuildContext context) => SizedBox(width: 145, child: Column(children: [
+    Icon(icon, size: 23, color: AppColors.mutedOliveDark),
+    const SizedBox(height: AppSpacing.xs),
+    Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 1)),
+    const SizedBox(height: 3),
+    Text(value, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleSmall),
+  ]));
 }

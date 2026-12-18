@@ -20,6 +20,7 @@ import '../../../shared/widgets/studio_card.dart';
 import '../../../shared/widgets/studio_nav_rail.dart';
 import '../../../shared/widgets/studio_status_badge.dart';
 import '../../events/application/event_controller.dart';
+import 'photo_editor_dialog.dart';
 import '../../operator_auth/application/operator_auth_controller.dart';
 import '../../../domain/templates/template_catalog.dart';
 import '../../../domain/templates/template_models.dart';
@@ -921,11 +922,47 @@ class _GallerySessionCard extends ConsumerWidget {
                   scrollDirection: Axis.horizontal,
                   itemCount: session.photos.length,
                   separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
-                  itemBuilder: (context, index) => ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.file(session.photos[index] == ''
-                        ? File('')
-                        : File(session.photos[index]), width: 76, height: 76, fit: BoxFit.cover),
+                  itemBuilder: (context, index) => SizedBox(
+                    width: 104,
+                    child: Column(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.file(
+                            File(session.photos[index]),
+                            width: 76,
+                            height: 54,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () async {
+                            final saved = await showDialog<bool>(
+                              context: context,
+                              builder: (_) => PhotoEditorDialog(
+                                eventId: eventId,
+                                sessionId: session.id,
+                                originalPath: session.photos[index],
+                              ),
+                            );
+                            if (saved == true) {
+                              onChanged();
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Edited copy saved. Original capture preserved.')),
+                                );
+                              }
+                            }
+                          },
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(76, 22),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text('Edit', style: TextStyle(fontSize: 12)),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

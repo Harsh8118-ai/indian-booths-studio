@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../app/providers/studio_providers.dart';
 import '../../../app/router/app_router.dart';
@@ -691,6 +692,8 @@ class _GalleryTab extends ConsumerWidget {
               children: items.map((session) => Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.md),
                 child: _GallerySessionCard(
+                  eventId: event.id,
+                  expiryMinutes: event.settings.qrExpiryMinutes,
                   session: session,
                   onChanged: () => ref.invalidate(_gallerySessionsProvider(event.id)),
                 ),
@@ -772,8 +775,10 @@ final _gallerySessionsProvider = FutureProvider.family<List<_GallerySession>, St
 });
 
 class _GallerySessionCard extends ConsumerWidget {
-  const _GallerySessionCard({required this.session, required this.onChanged});
+  const _GallerySessionCard({required this.eventId, required this.expiryMinutes, required this.session, required this.onChanged});
 
+  final String eventId;
+  final int expiryMinutes;
   final _GallerySession session;
   final VoidCallback onChanged;
 
@@ -861,6 +866,48 @@ class _GallerySessionCard extends ConsumerWidget {
                   },
                   icon: Icon(session.approved ? Icons.visibility_off : Icons.slideshow),
                   label: Text(session.approved ? 'Remove from Slideshow' : 'Approve for Slideshow'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: session.compositionPath == null ? null : () async {
+                    try {
+                      final url = await ref.read(localShareServerProvider).createShare(
+                        eventId: eventId,
+                        sessionId: session.id,
+                        relativeFilePath: session.compositionPath!,
+                        lifetime: Duration(minutes: expiryMinutes.clamp(1, 1440)),
+                      );
+                      if (!context.mounted) return;
+                      await showDialog<void>(
+                        context: context,
+                        builder: (dialogContext) => AlertDialog(
+                          title: const Text('Guest Photo QR'),
+                          content: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              QrImageView(data: url, size: 220),
+                              const SizedBox(height: AppSpacing.sm),
+                              const Text('Guests must be connected to the same Wi-Fi network as the booth.'),
+                              const SizedBox(height: AppSpacing.xs),
+                              SelectableText(url, textAlign: TextAlign.center),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text('Link expires in $expiryMinutes minutes.'),
+                            ],
+                          ),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Close')),
+                          ],
+                        ),
+                      );
+                    } catch (error) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Could not create guest QR: $error')),
+                        );
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.qr_code_2),
+                  label: const Text('Create Guest QR'),
                 ),
               ],
             ),

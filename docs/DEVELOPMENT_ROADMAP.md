@@ -78,3 +78,13 @@
 - Session and capture metadata are written to the existing Drift tables. Original files are written through the atomic media storage service.
 - Android camera permission is declared in the manifest. Camera resources are released and reconnected across app lifecycle transitions.
 - Added a GitHub Actions workflow to generate Drift code, analyze, test, and build a debug APK. Hardware validation still requires a physical Android device; no device is connected to the development environment.
+
+
+### Template Engine implementation notes (2026-12-18)
+
+- Added built-in print-resolution layout generation for 4×6 and 2×6 formats with configurable one-to-eight photo slots.
+- Added template geometry validation and a raster composition service with cover/contain fitting, crop, rotation, optional background/overlay assets, and JPEG output. Source originals remain unchanged.
+- Added event-scoped Drift persistence and active-template selection in the Operator Dashboard. The selected layout is associated with new capture sessions.
+- Completed capture-to-composition integration: when the configured shot count is reached, the app generates a print-ready composition, stores it in that session's isolated Final folder, and records its relative path in SQLite.
+- Automated tests cover catalog geometry and composition output. Custom template asset upload/management, guest review/approval, sharing, and physical printer output remain subsequent work.
+- Physical Android camera and print-quality validation remain required before commercial deployment.

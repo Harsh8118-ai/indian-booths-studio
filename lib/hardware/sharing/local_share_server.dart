@@ -10,12 +10,10 @@ import '../../data/database/studio_database.dart';
 
 class LocalShareServer {
   LocalShareServer({
-    required StudioDatabase database,
-    required MediaStorageService storage,
+    required this._database,
+    required this._storage,
     Uuid? uuid,
-  })  : _database = database,
-        _storage = storage,
-        _uuid = uuid ?? const Uuid();
+  }) : _uuid = uuid ?? const Uuid();
 
   final StudioDatabase _database;
   final MediaStorageService _storage;

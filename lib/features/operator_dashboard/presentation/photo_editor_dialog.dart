@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:drift/drift.dart' show Variable;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
@@ -9,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../../../app/providers/studio_providers.dart';
 import '../../../core/storage/media_storage_service.dart';
 import '../../../domain/processing/image_processor.dart';
+import '../../../domain/templates/template_models.dart';
 
 class PhotoEditorDialog extends ConsumerStatefulWidget {
   const PhotoEditorDialog({
@@ -88,6 +90,73 @@ class _PhotoEditorDialogState extends ConsumerState<PhotoEditorDialog> {
           relativeOriginal,
         ],
       );
+
+      // Rebuild the session composition from selected edited copies (falling
+      // back to originals for captures that have not been edited).
+      final sessionRows = await db.customSelect(
+        'SELECT template_id FROM sessions WHERE id = ? AND event_id = ? LIMIT 1',
+        variables: [
+          Variable.withString(widget.sessionId),
+          Variable.withString(widget.eventId),
+        ],
+      ).get();
+      final templateId = sessionRows.isEmpty
+          ? null
+          : sessionRows.first.readNullable<String>('template_id');
+      if (templateId != null) {
+        final templates = await ref.read(templateRepositoryProvider).listForEvent(widget.eventId);
+        TemplateDefinition? template;
+        for (final candidate in templates) {
+          if (candidate.id == templateId) template = candidate;
+        }
+        final captureRows = await db.customSelect(
+          'SELECT original_path, edited_path FROM captures '
+          'WHERE session_id = ? AND event_id = ? AND is_selected = 1 '
+          'ORDER BY sequence_index ASC',
+          variables: [
+            Variable.withString(widget.sessionId),
+            Variable.withString(widget.eventId),
+          ],
+        ).get();
+        if (template != null && captureRows.length == template.photoSlots.length) {
+          final photoPaths = <String>[];
+          for (final row in captureRows) {
+            final relative = row.readNullable<String>('edited_path') ??
+                row.read<String>('original_path');
+            final file = await storage.resolveScopedFile(
+              eventId: widget.eventId,
+              relativePath: relative,
+            );
+            photoPaths.add(file.path);
+          }
+          tempPath = p.join(
+            Directory.systemTemp.path,
+            'ibs_recompose_${const Uuid().v4()}.jpg',
+          );
+          final composition = await ref.read(templateCompositionServiceProvider).compose(
+            template: template,
+            photoPaths: photoPaths,
+            outputPath: tempPath,
+          );
+          final compositionBytes = await File(composition.outputPath).readAsBytes();
+          final revised = await storage.writeSessionMediaAtomically(
+            eventId: widget.eventId,
+            sessionId: widget.sessionId,
+            folder: SessionMediaFolder.finalOutput,
+            fileName: storage.generateUniqueFilename(prefix: 'composition_edited', extension: 'jpg'),
+            bytes: compositionBytes,
+          );
+          await db.customStatement(
+            'UPDATE sessions SET final_composition_path = ?, updated_at = ? WHERE id = ? AND event_id = ?',
+            [
+              revised.relativePath,
+              DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000,
+              widget.sessionId,
+              widget.eventId,
+            ],
+          );
+        }
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());

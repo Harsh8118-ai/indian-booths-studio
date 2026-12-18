@@ -1086,9 +1086,9 @@ class _GalleryTab extends ConsumerWidget {
               for (final item in recoverySessions)
                 _RecoverySessionTile(
                   session: item,
-                  onRestore: () {
+                  onRestore: item.canResume ? () {
                     context.go('${AppRoutes.operatorCapture}?resumeSession=${Uri.encodeComponent(item.id)}');
-                  },
+                  } : null,
                   onArchive: () async {
                     final confirm = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
                       title: const Text('Archive interrupted session?'),
@@ -1099,11 +1099,11 @@ class _GalleryTab extends ConsumerWidget {
                       ],
                     ));
                     if (confirm != true) return;
-                    await ref.read(studioDatabaseProvider).customStatement(
+                    final changed = await ref.read(studioDatabaseProvider).customStatement(
                       'UPDATE sessions SET state = ?, approved_for_slideshow = 0, updated_at = ? WHERE id = ? AND event_id = ? AND state = ?',
                       ['abandoned', DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000, item.id, event.id, 'interrupted'],
                     );
-                    ref.invalidate(_gallerySessionsProvider(event.id));
+                    if (changed == 1) ref.invalidate(_gallerySessionsProvider(event.id));
                   },
                 ),
             ]),
@@ -1157,6 +1157,8 @@ class _GallerySession {
     required this.compositionPath,
     required this.sharePath,
     required this.photos,
+    required this.selectedPhotoCount,
+    required this.mediaIssues,
   });
 
   final String id;
@@ -1167,6 +1169,10 @@ class _GallerySession {
   final String? compositionPath;
   final String? sharePath;
   final List<String> photos;
+  final int selectedPhotoCount;
+  final int mediaIssues;
+
+  bool get canResume => mediaIssues == 0 && selectedPhotoCount < targetShotCount;
 }
 
 final _gallerySessionsProvider = FutureProvider.family<List<_GallerySession>, String>((ref, eventId) async {
@@ -1174,45 +1180,80 @@ final _gallerySessionsProvider = FutureProvider.family<List<_GallerySession>, St
   final storage = ref.watch(mediaStorageServiceProvider);
   final rows = await db.customSelect(
     'SELECT s.id, s.state, s.started_at, s.target_shot_count, '
-    's.approved_for_slideshow, s.final_composition_path, '
-    'GROUP_CONCAT(c.original_path, char(31)) AS photo_paths '
-    'FROM sessions s LEFT JOIN captures c ON c.session_id = s.id '
-    'WHERE s.event_id = ? GROUP BY s.id ORDER BY s.started_at DESC',
+    's.approved_for_slideshow, s.final_composition_path '
+    'FROM sessions s WHERE s.event_id = ? ORDER BY s.started_at DESC',
     variables: [Variable.withString(eventId)],
   ).get();
   final result = <_GallerySession>[];
   for (final row in rows) {
-    final composition = row.readNullable<String>('final_composition_path');
-    final rawPhotos = row.readNullable<String>('photo_paths');
+    final sessionId = row.read<String>('id');
+    final captureRows = await db.customSelect(
+      'SELECT id, sequence_index, original_path, byte_size, checksum_sha256 '
+      'FROM captures WHERE session_id = ? AND event_id = ? '
+      'AND media_type = ? AND is_selected = 1 ORDER BY sequence_index ASC',
+      variables: [Variable.withString(sessionId), Variable.withString(eventId), Variable.withString('photo')],
+    ).get();
     final photos = <String>[];
-    if (rawPhotos != null && rawPhotos.isNotEmpty) {
-      for (final path in rawPhotos.split(String.fromCharCode(31))) {
-        try {
-          final file = await storage.resolveScopedFile(eventId: eventId, relativePath: path);
-          if (await file.exists()) photos.add(file.path);
-        } catch (_) {
-          // Ignore missing or invalid media references; keep the session visible.
+    var mediaIssues = 0;
+    final seenSequences = <int>{};
+    for (var index = 0; index < captureRows.length; index++) {
+      final capture = captureRows[index];
+      final sequence = capture.read<int>('sequence_index');
+      final relativePath = capture.read<String>('original_path');
+      if (sequence != index || !seenSequences.add(sequence)) mediaIssues++;
+      try {
+        final file = await storage.resolveScopedFile(eventId: eventId, relativePath: relativePath);
+        if (!await file.exists()) {
+          mediaIssues++;
+          continue;
         }
+        final checksum = capture.readNullable<String>('checksum_sha256');
+        final byteSize = capture.read<int>('byte_size');
+        if (checksum != null && checksum.isNotEmpty) {
+          final valid = await storage.verifyFileIntegrity(
+            eventId: eventId,
+            relativePath: relativePath,
+            expectedSha256: checksum,
+            expectedByteSize: byteSize,
+          );
+          if (!valid) {
+            mediaIssues++;
+            continue;
+          }
+        } else if (await file.length() != byteSize) {
+          mediaIssues++;
+          continue;
+        }
+        photos.add(file.path);
+      } catch (_) {
+        mediaIssues++;
       }
     }
+    final composition = row.readNullable<String>('final_composition_path');
     String? compositionFile;
     if (composition != null && composition.isNotEmpty) {
       try {
         final file = await storage.resolveScopedFile(eventId: eventId, relativePath: composition);
-        if (await file.exists()) compositionFile = file.path;
+        if (await file.exists()) {
+          compositionFile = file.path;
+        } else {
+          mediaIssues++;
+        }
       } catch (_) {
-        compositionFile = null;
+        mediaIssues++;
       }
     }
     result.add(_GallerySession(
-      id: row.read<String>('id'),
+      id: sessionId,
       state: row.read<String>('state'),
       startedAt: DateTime.fromMillisecondsSinceEpoch(row.read<int>('started_at') * 1000, isUtc: true).toLocal(),
       targetShotCount: row.read<int>('target_shot_count'),
       approved: row.read<bool>('approved_for_slideshow'),
       compositionPath: compositionFile,
-      sharePath: composition,
+      sharePath: compositionFile == null ? null : composition,
       photos: photos,
+      selectedPhotoCount: captureRows.length,
+      mediaIssues: mediaIssues,
     ));
   }
   return result;
@@ -1302,7 +1343,15 @@ class _GallerySessionCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.xs),
-            Text('$date • ${session.photos.length}/${session.targetShotCount} photos'),
+            Text('$date • ${session.selectedPhotoCount}/${session.targetShotCount} selected photos'),
+            if (session.mediaIssues > 0) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Row(children: [
+                const Icon(Icons.warning_amber_rounded, color: Colors.deepOrange, size: 18),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(child: Text('${session.mediaIssues} media or sequence integrity issue(s). Affected files are excluded from delivery and recovery.', style: const TextStyle(color: Colors.deepOrange))),
+              ]),
+            ],
             const SizedBox(height: AppSpacing.md),
             if (session.compositionPath != null)
               ClipRRect(
@@ -1374,24 +1423,24 @@ class _GallerySessionCard extends ConsumerWidget {
               spacing: AppSpacing.sm,
               children: [
                 OutlinedButton.icon(
-                  onPressed: session.compositionPath == null ? null : () async {
-                    await ref.read(studioDatabaseProvider).customStatement(
-                      'UPDATE sessions SET state = ?, completed_at = ?, updated_at = ? WHERE id = ?',
-                      ['completed', DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000,
-                       DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000, session.id],
+                  onPressed: session.compositionPath == null || session.mediaIssues > 0 ? null : () async {
+                    final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+                    final changed = await ref.read(studioDatabaseProvider).customStatement(
+                      'UPDATE sessions SET state = ?, completed_at = ?, updated_at = ? WHERE id = ? AND event_id = ? AND state IN (?, ?, ?)',
+                      ['completed', now, now, session.id, eventId, 'reviewing', 'completed', 'interrupted'],
                     );
-                    onChanged();
+                    if (changed == 1) onChanged();
                   },
                   icon: const Icon(Icons.check_circle_outline),
                   label: const Text('Mark Reviewed'),
                 ),
                 FilledButton.tonalIcon(
-                  onPressed: session.compositionPath == null ? null : () async {
-                    await ref.read(studioDatabaseProvider).customStatement(
-                      'UPDATE sessions SET approved_for_slideshow = ?, updated_at = ? WHERE id = ?',
-                      [!session.approved, DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000, session.id],
+                  onPressed: session.compositionPath == null || session.mediaIssues > 0 || session.state == 'interrupted' || session.state == 'abandoned' ? null : () async {
+                    final changed = await ref.read(studioDatabaseProvider).customStatement(
+                      'UPDATE sessions SET approved_for_slideshow = ?, updated_at = ? WHERE id = ? AND event_id = ? AND state IN (?, ?)',
+                      [!session.approved, DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000, session.id, eventId, 'reviewing', 'completed'],
                     );
-                    onChanged();
+                    if (changed == 1) onChanged();
                   },
                   icon: Icon(session.approved ? Icons.visibility_off : Icons.slideshow),
                   label: Text(session.approved ? 'Remove from Slideshow' : 'Approve for Slideshow'),

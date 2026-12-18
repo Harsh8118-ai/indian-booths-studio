@@ -293,3 +293,14 @@
 - Interrupted-session resume validates that selected capture sequence indices are contiguous, unique and within the original target count. The interrupted-to-capturing transition is conditional and must update exactly one session before UI state is restored.
 - Composition, guest edit composition, completion and safe interruption now use event-scoped conditional session-state transitions and reject stale state changes.
 - No build, analyzer or test run was performed in this implementation batch, per the requested deferred-verification workflow.
+
+
+### Gallery & Recovery Integrity v1 (2026-12-19)
+
+- Gallery session media now loads only currently selected photo captures, ordered by their persisted sequence. Replaced retake originals no longer appear as active guest frames.
+- Each selected original is checked against its stored byte size and SHA-256 checksum when available. Missing, inaccessible, truncated, checksum-mismatched or out-of-sequence media is counted as an integrity issue and excluded from preview/edit/delivery paths.
+- Composition paths are resolved and validated before they become eligible for print or QR sharing; missing or invalid compositions are not exposed as delivery targets.
+- Gallery cards display the persisted selected-photo count and a visible media/sequence warning. Mark Reviewed and slideshow approval are blocked when integrity issues are present; slideshow approval also rejects interrupted and abandoned sessions.
+- Interrupted-session resume is disabled when the recovery record contains media or sequence integrity issues, while archive remains available without deleting source files.
+- Operator review, slideshow approval and archive updates now include event ownership and allowed-state predicates, and only invalidate the gallery after exactly one row changes.
+- No build, analyzer or test run was performed in this batch, per the deferred-verification workflow.

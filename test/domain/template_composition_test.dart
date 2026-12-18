@@ -7,7 +7,6 @@ import 'package:indian_booths_studio/domain/processing/template_composition_serv
 import 'package:indian_booths_studio/domain/templates/template_catalog.dart';
 import 'package:indian_booths_studio/domain/templates/template_geometry.dart';
 import 'package:indian_booths_studio/domain/templates/template_models.dart';
-import 'package:indian_booths_studio/domain/templates/template_geometry.dart';
 
 void main() {
   group('TemplateCatalog', () {
@@ -32,14 +31,8 @@ void main() {
     });
 
     test('rejects unsupported shot counts', () {
-      expect(
-        () => TemplateCatalog.builtIns(photoCount: 0),
-        throwsArgumentError,
-      );
-      expect(
-        () => TemplateCatalog.builtIns(photoCount: 9),
-        throwsArgumentError,
-      );
+      expect(() => TemplateCatalog.builtIns(photoCount: 0), throwsArgumentError);
+      expect(() => TemplateCatalog.builtIns(photoCount: 9), throwsArgumentError);
     });
   });
 

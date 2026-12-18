@@ -148,6 +148,7 @@ class _OperatorDashboardScreenState
           1 => _CameraTab(
               activeEvent: activeEvent,
               cameraSnapshot: cameraSnapshot,
+              onStartCapture: () => context.push(AppRoutes.operatorCapture),
             ),
           2 => _PrinterTab(
               activeEvent: activeEvent,
@@ -443,10 +444,12 @@ class _CameraTab extends StatelessWidget {
   const _CameraTab({
     required this.activeEvent,
     required this.cameraSnapshot,
+    required this.onStartCapture,
   });
 
   final StudioEvent? activeEvent;
   final CameraHealthSnapshot cameraSnapshot;
+  final VoidCallback onStartCapture;
 
   @override
   Widget build(BuildContext context) {
@@ -497,6 +500,12 @@ class _CameraTab extends StatelessWidget {
                   'Select an active event to view capture profile settings.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
+              const SizedBox(height: AppSpacing.lg),
+              StudioButton(
+                label: 'Open Capture Studio',
+                icon: Icons.camera_alt,
+                onPressed: activeEvent == null ? null : onStartCapture,
+              ),
             ],
           ),
         ),

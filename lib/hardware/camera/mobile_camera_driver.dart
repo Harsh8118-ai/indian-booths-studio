@@ -29,7 +29,7 @@ class MobileCameraDriver implements CameraDriver {
   String get driverName => 'Flutter CameraX Built-in Camera';
 
   @override
-  bool get isSupportedOnCurrentBuild => Platform.isAndroid || Platform.isIOS;
+  bool get isSupportedOnCurrentBuild => Platform.isAndroid;
 
   @override
   CameraHealthSnapshot get currentSnapshot => _snapshot;
@@ -57,7 +57,7 @@ class MobileCameraDriver implements CameraDriver {
     if (!isSupportedOnCurrentBuild) {
       _setSnapshot(const CameraHealthSnapshot(
         status: CameraConnectionStatus.error,
-        statusMessage: 'Built-in camera capture is supported on Android and iOS.',
+        statusMessage: 'Built-in camera capture is currently enabled on Android only.',
       ));
       return const [];
     }
@@ -106,12 +106,10 @@ class MobileCameraDriver implements CameraDriver {
       description,
       ResolutionPreset.veryHigh,
       enableAudio: false,
-      imageFormatGroup: ImageFormatGroup.jpeg,
     );
     _controller = controller;
     try {
       await controller.initialize();
-      await controller.setFlashMode(FlashMode.off);
       _setSnapshot(CameraHealthSnapshot(
         status: CameraConnectionStatus.ready,
         statusMessage: '${device.displayName} is ready.',

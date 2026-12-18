@@ -736,9 +736,20 @@ class _GalleryTab extends ConsumerWidget {
         SectionHeader(
           title: 'Event Gallery & Sessions',
           subtitle: 'Review compositions, inspect captured frames, and approve sessions for the live slideshow.',
-          trailing: StudioStatusBadge(
-            label: event.name,
-            tone: StudioBadgeTone.accent,
+          trailing: Wrap(
+            spacing: AppSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              StudioStatusBadge(label: event.name, tone: StudioBadgeTone.accent),
+              StudioButton(
+                label: 'Launch Slideshow',
+                icon: Icons.slideshow,
+                variant: StudioButtonVariant.secondary,
+                onPressed: event.settings.slideshowEnabled
+                    ? () => context.push(AppRoutes.operatorSlideshow)
+                    : null,
+              ),
+            ],
           ),
         ),
         const SizedBox(height: AppSpacing.lg),

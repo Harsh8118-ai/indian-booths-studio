@@ -119,7 +119,7 @@ class _PhotoEditorDialogState extends ConsumerState<PhotoEditorDialog> {
           ],
         ).get();
         if (template != null && captureRows.length == template.photoSlots.length) {
-          final previousTemp = File(tempPath!);
+          final previousTemp = File(tempPath);
           if (await previousTemp.exists()) await previousTemp.delete();
           tempPath = null;
           final photoPaths = <String>[];
@@ -191,7 +191,7 @@ class _PhotoEditorDialogState extends ConsumerState<PhotoEditorDialog> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                value: _filter,
+                initialValue: _filter,
                 decoration: const InputDecoration(labelText: 'Preset'),
                 items: const [
                   DropdownMenuItem(value: 'none', child: Text('Original')),

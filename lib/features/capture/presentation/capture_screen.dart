@@ -49,6 +49,10 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   bool _printing = false;
   bool _filtering = false;
   String _selectedGuestFilter = 'none';
+  double _guestBrightness = 0;
+  double _guestContrast = 1;
+  double _guestSaturation = 1;
+  double _guestWarmth = 0;
 
   MobileCameraDriver get _driver => ref.read(mobileCameraDriverProvider);
 
@@ -339,6 +343,16 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     }
   }
 
+  Widget _buildGuestAdjustment(String label, double value, double min, double max, ValueChanged<double> onChanged, VoidCallback onChangeEnd) {
+    final display = value.toStringAsFixed(2);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Text(label, style: const TextStyle(color: Colors.white70)),
+        Text(display, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+      ]),
+      Slider(value: value.clamp(min, max), min: min, max: max, onChanged: _filtering ? null : onChanged, onChangeEnd: (_) => onChangeEnd()),
+    ]);
+  }
   Widget _buildGuestReview(StudioEvent event) {
     final settings = event.settings;
     return SafeArea(child: Center(child: SingleChildScrollView(
@@ -364,6 +378,15 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
           ]),
           if (_filtering) const Padding(padding: EdgeInsets.only(top: AppSpacing.xs), child: Text('Updating your print preview...', style: TextStyle(color: Colors.white70))),
           const SizedBox(height: AppSpacing.md),
+          _buildGuestAdjustment('Brightness', _guestBrightness, -0.5, 0.5, (value) => setState(() => _guestBrightness = value), () => _renderGuestEdits(event)),
+          _buildGuestAdjustment('Contrast', _guestContrast, 0.5, 1.8, (value) => setState(() => _guestContrast = value), () => _renderGuestEdits(event)),
+          _buildGuestAdjustment('Saturation', _guestSaturation, 0, 2, (value) => setState(() => _guestSaturation = value), () => _renderGuestEdits(event)),
+          _buildGuestAdjustment('Warmth', _guestWarmth, -1, 1, (value) => setState(() => _guestWarmth = value), () => _renderGuestEdits(event)),
+          Align(alignment: Alignment.centerRight, child: TextButton.icon(
+            onPressed: _filtering ? null : () { setState(() { _guestBrightness = 0; _guestContrast = 1; _guestSaturation = 1; _guestWarmth = 0; _selectedGuestFilter = 'none'; }); _renderGuestEdits(event); },
+            icon: const Icon(Icons.restart_alt), label: const Text('Reset adjustments'),
+          )),
+          const SizedBox(height: AppSpacing.md),
           SizedBox(height: 84, child: ListView.separated(
             scrollDirection: Axis.horizontal, itemCount: _photos.length,
             separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
@@ -384,16 +407,26 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   }
 
   Future<void> _applyGuestFilter(StudioEvent event, String filterId) async {
+    if (_filtering) return;
+    setState(() => _selectedGuestFilter = filterId);
+    await _renderGuestEdits(event);
+  }
+
+  Future<void> _renderGuestEdits(StudioEvent event) async {
     if (_filtering || _sessionId == null || _sessionTemplate == null) return;
-    setState(() { _filtering = true; _selectedGuestFilter = filterId; });
+    setState(() => _filtering = true);
     final temporaryFiles = <File>[];
     try {
       final processor = ref.read(imageProcessorProvider);
       final processedPaths = <String>[];
-      for (var index = 0; index < _photos.length; index++) {
-        final tempPath = p.join(Directory.systemTemp.path, 'ibs_guest_filter_${_uuid.v4()}.jpg');
+      for (final photo in _photos) {
+        final tempPath = p.join(Directory.systemTemp.path, 'ibs_guest_edit_${_uuid.v4()}.jpg');
         temporaryFiles.add(File(tempPath));
-        processedPaths.add(await processor.applyRecipe(originalFilePath: _photos[index].absolutePath, outputFilePath: tempPath, recipe: EditRecipe(filterId: filterId)));
+        processedPaths.add(await processor.applyRecipe(
+          originalFilePath: photo.absolutePath,
+          outputFilePath: tempPath,
+          recipe: EditRecipe(filterId: _selectedGuestFilter, brightness: _guestBrightness, contrast: _guestContrast, saturation: _guestSaturation, warmth: _guestWarmth),
+        ));
       }
       final tempComposition = p.join(Directory.systemTemp.path, 'ibs_guest_composition_${_uuid.v4()}.jpg');
       temporaryFiles.add(File(tempComposition));
@@ -401,12 +434,12 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
       final overlays = await resolveTemplateOverlayPaths(storage: storage, eventId: event.id, template: _sessionTemplate!);
       final result = await ref.read(templateCompositionServiceProvider).compose(template: _sessionTemplate!, photoPaths: processedPaths, outputPath: tempComposition, overlayAssetPaths: overlays);
       final bytes = await File(result.outputPath).readAsBytes();
-      final stored = await storage.writeSessionMediaAtomically(eventId: event.id, sessionId: _sessionId!, folder: SessionMediaFolder.finalOutput, fileName: 'composition_${filterId}_${_uuid.v4()}.jpg', bytes: bytes);
+      final stored = await storage.writeSessionMediaAtomically(eventId: event.id, sessionId: _sessionId!, folder: SessionMediaFolder.finalOutput, fileName: 'composition_edit_${_uuid.v4()}.jpg', bytes: bytes);
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
       await ref.read(studioDatabaseProvider).customStatement('UPDATE sessions SET final_composition_path = ?, state = ?, updated_at = ? WHERE id = ? AND event_id = ?', [stored.relativePath, 'reviewing', now, _sessionId, event.id]);
       if (mounted) setState(() { _compositionPath = stored.absolutePath; _compositionRelativePath = stored.relativePath; });
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not apply this look: $error')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not update photo preview: $error')));
     } finally {
       for (final file in temporaryFiles) { if (await file.exists()) await file.delete(); }
       if (mounted) setState(() => _filtering = false);

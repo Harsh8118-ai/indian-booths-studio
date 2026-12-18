@@ -204,3 +204,11 @@
 - Selecting a look regenerates the print composition with the active event template and overlays, then refreshes the preview.
 - Processing runs through the existing isolate-based image processor. Guest edits are non-destructive: original capture files are never overwritten and preview variants are stored as separate session outputs.
 - Print and QR delivery actions are disabled while a new preview is being rendered to prevent stale-output delivery.
+
+
+### Guest Photo Adjustments v1 (2026-12-18)
+
+- Added guest controls for brightness, contrast, saturation and warmth alongside the curated filter presets.
+- Adjustment sliders update locally while dragging and render a refreshed print composition when released, avoiding expensive image processing on every pointer movement.
+- Added a reset action that restores the neutral recipe and Original look.
+- All adjustments are applied through the existing isolate-based processor to temporary variants; originals remain unchanged and the final composition continues to use the active event template and overlay stack.

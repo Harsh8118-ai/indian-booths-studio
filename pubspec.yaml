@@ -22,6 +22,8 @@ dependencies:
   image: ^4.5.4
   path: ^1.9.1
   path_provider: ^2.1.5
+  pdf: ^3.11.3
+  printing: ^5.14.2
   qr_flutter: ^4.1.0
   sqlite3: ^3.3.0
   uuid: ^4.5.1

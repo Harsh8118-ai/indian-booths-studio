@@ -4,7 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/storage/media_storage_service.dart';
-import '../../data/database/studio_database.dart';
+import '../../data/database/studio_database.dart' show StudioDatabase;
 import '../events/event_models.dart';
 import 'printer_adapter.dart';
 

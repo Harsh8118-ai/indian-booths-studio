@@ -983,9 +983,11 @@ class _GallerySessionCard extends ConsumerWidget {
                         );
                       }
                     } catch (error) {
-                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Could not queue print: $error')),
-                      );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Could not queue print: $error')),
+                        );
+                      }
                     }
                   },
                   icon: const Icon(Icons.print_outlined),
@@ -1014,9 +1016,11 @@ class _GallerySessionCard extends ConsumerWidget {
                         );
                       }
                     } catch (error) {
-                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Approval failed: $error')),
-                      );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Approval failed: $error')),
+                        );
+                      }
                     }
                   },
                   icon: const Icon(Icons.verified_outlined),

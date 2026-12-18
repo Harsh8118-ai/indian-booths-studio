@@ -634,44 +634,237 @@ class _TemplatesTab extends ConsumerWidget {
 final _eventTemplatesProvider = FutureProvider.family((ref, String eventId) => ref.watch(templateRepositoryProvider).listForEvent(eventId));
 final _activeTemplateIdProvider = FutureProvider.family((ref, String eventId) => ref.watch(templateRepositoryProvider).activeTemplateId(eventId));
 
-class _GalleryTab extends StatelessWidget {
+class _GalleryTab extends ConsumerWidget {
   const _GalleryTab({required this.activeEvent});
 
   final StudioEvent? activeEvent;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final event = activeEvent;
+    if (event == null) {
+      return const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(
+            title: 'Event Gallery & Sessions',
+            subtitle: 'Review captured sessions within the active event.',
+          ),
+          SizedBox(height: AppSpacing.lg),
+          StudioCard(child: Text('Select an event to view its gallery.')),
+        ],
+      );
+    }
+
+    final sessions = ref.watch(_gallerySessionsProvider(event.id));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(
+        SectionHeader(
           title: 'Event Gallery & Sessions',
-          subtitle: 'Strictly isolated per-event local media workspace.',
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        StudioCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                activeEvent != null
-                    ? 'Workspace: ${activeEvent!.workspaceRelativePath}'
-                    : 'No Active Event Workspace',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                activeEvent != null
-                    ? '0 captured sessions in "${activeEvent!.name}". '
-                        'Originals, edited frames, compositions, and videos will appear '
-                        'here once Phase 1A capture is enabled.'
-                    : 'Create or activate an event in Event Selection to inspect its isolated gallery.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ],
+          subtitle: 'Review compositions, inspect captured frames, and approve sessions for the live slideshow.',
+          trailing: StudioStatusBadge(
+            label: event.name,
+            tone: StudioBadgeTone.accent,
           ),
         ),
+        const SizedBox(height: AppSpacing.lg),
+        sessions.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, stack) => StudioCard(
+            child: Text('Could not load this event gallery: $error'),
+          ),
+          data: (items) {
+            if (items.isEmpty) {
+              return const StudioCard(
+                child: Padding(
+                  padding: EdgeInsets.all(AppSpacing.lg),
+                  child: Center(
+                    child: Text('No sessions yet. Captured sessions will appear here automatically.'),
+                  ),
+                ),
+              );
+            }
+            return Column(
+              children: items.map((session) => Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: _GallerySessionCard(
+                  session: session,
+                  onChanged: () => ref.invalidate(_gallerySessionsProvider(event.id)),
+                ),
+              )).toList(),
+            );
+          },
+        ),
       ],
+    );
+  }
+}
+
+class _GallerySession {
+  const _GallerySession({
+    required this.id,
+    required this.state,
+    required this.startedAt,
+    required this.targetShotCount,
+    required this.approved,
+    required this.compositionPath,
+    required this.photos,
+  });
+
+  final String id;
+  final String state;
+  final DateTime startedAt;
+  final int targetShotCount;
+  final bool approved;
+  final String? compositionPath;
+  final List<String> photos;
+}
+
+final _gallerySessionsProvider = FutureProvider.family<List<_GallerySession>, String>((ref, eventId) async {
+  final db = ref.watch(studioDatabaseProvider);
+  final storage = ref.watch(mediaStorageServiceProvider);
+  final rows = await db.customSelect(
+    'SELECT s.id, s.state, s.started_at, s.target_shot_count, '
+    's.approved_for_slideshow, s.final_composition_path, '
+    'GROUP_CONCAT(c.original_path, char(31)) AS photo_paths '
+    'FROM sessions s LEFT JOIN captures c ON c.session_id = s.id '
+    'WHERE s.event_id = ? GROUP BY s.id ORDER BY s.started_at DESC',
+    variables: [Variable.withString(eventId)],
+  ).get();
+  final result = <_GallerySession>[];
+  for (final row in rows) {
+    final composition = row.readNullable<String>('final_composition_path');
+    final rawPhotos = row.readNullable<String>('photo_paths');
+    final photos = <String>[];
+    if (rawPhotos != null && rawPhotos.isNotEmpty) {
+      for (final path in rawPhotos.split(String.fromCharCode(31))) {
+        try {
+          final file = await storage.resolveScopedFile(eventId: eventId, relativePath: path);
+          if (await file.exists()) photos.add(file.path);
+        } catch (_) {
+          // Ignore missing or invalid media references; keep the session visible.
+        }
+      }
+    }
+    String? compositionFile;
+    if (composition != null && composition.isNotEmpty) {
+      try {
+        final file = await storage.resolveScopedFile(eventId: eventId, relativePath: composition);
+        if (await file.exists()) compositionFile = file.path;
+      } catch (_) {
+        compositionFile = null;
+      }
+    }
+    result.add(_GallerySession(
+      id: row.read<String>('id'),
+      state: row.read<String>('state'),
+      startedAt: DateTime.fromMillisecondsSinceEpoch(row.read<int>('started_at') * 1000, isUtc: true).toLocal(),
+      targetShotCount: row.read<int>('target_shot_count'),
+      approved: row.read<bool>('approved_for_slideshow'),
+      compositionPath: compositionFile,
+      photos: photos,
+    ));
+  }
+  return result;
+});
+
+class _GallerySessionCard extends ConsumerWidget {
+  const _GallerySessionCard({required this.session, required this.onChanged});
+
+  final _GallerySession session;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final date = DateFormat.yMMMd().add_jm().format(session.startedAt);
+    return StudioCard(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('Session ${session.id.substring(0, session.id.length > 8 ? 8 : session.id.length)}',
+                  style: Theme.of(context).textTheme.titleMedium),
+                StudioStatusBadge(
+                  label: session.state.toUpperCase(),
+                  tone: session.state == 'reviewing' || session.state == 'completed'
+                      ? StudioBadgeTone.success
+                      : StudioBadgeTone.warning,
+                ),
+                if (session.approved)
+                  const StudioStatusBadge(label: 'SLIDESHOW APPROVED', tone: StudioBadgeTone.accent),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text('$date • ${session.photos.length}/${session.targetShotCount} photos'),
+            const SizedBox(height: AppSpacing.md),
+            if (session.compositionPath != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                child: Image.file(
+                  File(session.compositionPath!),
+                  height: 220,
+                  width: double.infinity,
+                  fit: BoxFit.contain,
+                ),
+              )
+            else
+              Text('Print composition is not available for this session.'),
+            if (session.photos.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              SizedBox(
+                height: 76,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: session.photos.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
+                  itemBuilder: (context, index) => ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.file(session.photos[index] == ''
+                        ? File('')
+                        : File(session.photos[index]), width: 76, height: 76, fit: BoxFit.cover),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            Wrap(
+              spacing: AppSpacing.sm,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: session.compositionPath == null ? null : () async {
+                    await ref.read(studioDatabaseProvider).customStatement(
+                      'UPDATE sessions SET state = ?, completed_at = ?, updated_at = ? WHERE id = ?',
+                      ['completed', DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000,
+                       DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000, session.id],
+                    );
+                    onChanged();
+                  },
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: const Text('Mark Reviewed'),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: session.compositionPath == null ? null : () async {
+                    await ref.read(studioDatabaseProvider).customStatement(
+                      'UPDATE sessions SET approved_for_slideshow = ?, updated_at = ? WHERE id = ?',
+                      [!session.approved, DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000, session.id],
+                    );
+                    onChanged();
+                  },
+                  icon: Icon(session.approved ? Icons.visibility_off : Icons.slideshow),
+                  label: Text(session.approved ? 'Remove from Slideshow' : 'Approve for Slideshow'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
@@ -24,7 +25,7 @@ class PrintQueueManager {
     if (copies < 1 || copies > 10) throw ArgumentError.value(copies, 'copies', 'Must be between 1 and 10.');
     final file = await _storage.resolveScopedFile(eventId: eventId, relativePath: relativeFilePath);
     if (!await file.exists()) throw FileSystemException('Print source image does not exist', file.path);
-    final digest = sha256.convert(relativeFilePath.codeUnits).toString();
+    final digest = sha256.convert(utf8.encode(relativeFilePath)).toString();
     final key = eventId + ':' + sessionId + ':' + digest;
     final existing = await _database.customSelect('SELECT * FROM print_jobs WHERE idempotency_key = ? LIMIT 1', variables: [Variable.withString(key)]).get();
     if (existing.isNotEmpty) return _fromRow(existing.first);

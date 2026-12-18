@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' show Variable;
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -990,13 +990,15 @@ class _GallerySessionCard extends ConsumerWidget {
                         job.status == PrintJobStatus.awaitingApproval).toList();
                       if (waiting.isEmpty) throw StateError('No print job is waiting for approval.');
                       await queue.approve(waiting.first.id);
-                      final result = await queue.processNext();
+                      final processedJob = await queue.processNext();
                       onChanged();
-                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(result?.status == PrintJobStatus.needsVerification
-                          ? 'Print submitted. Verify the physical output.'
-                          : 'Print queue updated: ${result?.status.label ?? 'No job processed'}')),
-                      );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(processedJob?.status == PrintJobStatus.needsVerification
+                            ? 'Print submitted. Verify the physical output.'
+                            : 'Print queue updated: ${processedJob?.status.label ?? 'No job processed'}')),
+                        );
+                      }
                     } catch (error) {
                       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(content: Text('Approval failed: $error')),

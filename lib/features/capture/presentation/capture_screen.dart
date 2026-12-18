@@ -163,7 +163,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     final sessionId = _sessionId;
     if (template == null || sessionId == null || _photos.length != template.photoSlots.length) return;
     if (mounted) setState(() => _composing = true);
-    final tempPath = p.join(Directory.systemTemp.path, 'ibs_composition_' + _uuid.v4() + '.jpg');
+    final tempPath = p.join(Directory.systemTemp.path, 'ibs_composition_${_uuid.v4()}.jpg');
     try {
       final result = await ref.read(templateCompositionServiceProvider).compose(
         template: template,
@@ -175,7 +175,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         eventId: event.id,
         sessionId: sessionId,
         folder: SessionMediaFolder.finalOutput,
-        fileName: 'composition_' + sessionId + '.jpg',
+        fileName: 'composition_${sessionId}.jpg',
         bytes: bytes,
       );
       final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;

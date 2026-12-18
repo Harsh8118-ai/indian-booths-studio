@@ -297,10 +297,21 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
                                   child: Center(
                                     child: _connecting
                                         ? const CircularProgressIndicator()
-                                        : const Icon(
-                                            Icons.no_photography_outlined,
-                                            color: Colors.white54,
-                                            size: 64,
+                                        : Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(
+                                                Icons.no_photography_outlined,
+                                                color: Colors.white54,
+                                                size: 64,
+                                              ),
+                                              const SizedBox(height: AppSpacing.md),
+                                              OutlinedButton.icon(
+                                                onPressed: _connecting ? null : () => _connectCamera(preferred: _selectedCamera),
+                                                icon: const Icon(Icons.refresh),
+                                                label: const Text('Connect Camera'),
+                                              ),
+                                            ],
                                           ),
                                   ),
                                 ),
@@ -360,8 +371,10 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
                           minHeight: 5,
                         ),
                         const SizedBox(height: AppSpacing.md),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.sm,
                           children: [
                             if (_photos.isNotEmpty &&
                                 event.settings.allowRetakes &&

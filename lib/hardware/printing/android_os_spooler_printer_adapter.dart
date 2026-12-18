@@ -26,7 +26,7 @@ class AndroidOsSpoolerPrinterAdapter implements PrinterAdapter {
     _emit(PrinterConnectionStatus.printing, 'Preparing print document.');
     final image = pw.MemoryImage(await source.readAsBytes());
     final width = job.format.widthPx / 300 * 72;
-    final height = job.format.heightPx / 300 * PdfPageFormat.pointsPerInch;
+    final height = job.format.heightPx / 300 * 72;
     final document = pw.Document();
     for (var i = 0; i < job.copies; i++) { document.addPage(pw.Page(pageFormat: PdfPageFormat(width, height), margin: pw.EdgeInsets.zero, build: (_) => pw.Center(child: pw.Image(image, fit: pw.BoxFit.contain)))); }
     try {

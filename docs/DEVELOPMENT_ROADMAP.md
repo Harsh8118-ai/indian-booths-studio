@@ -97,3 +97,20 @@
 - Added a local HTTP share server bound to the booth's LAN interface. Share tokens are random, event/session scoped, persisted in `sharing_records`, expire according to event QR settings, support revocation, and count successful downloads.
 - Added QR presentation for final compositions. Guest devices must be connected to the same local network as the booth; the server does not upload photos to a cloud service.
 - Remaining validation: test LAN address selection and Android network behavior on a physical device; verify guest download from a second device and test expiry/revocation under real event Wi-Fi conditions.
+
+
+### Printing Engine implementation notes (2026-12-18)
+
+- Added a durable event-scoped print queue backed by the existing Drift `print_jobs` table, including duplicate-enqueue protection, guest/operator approval, cancellation, retry, and explicit reprint records.
+- Added PDF generation at the configured 4×6 and 2×6 print dimensions and Android system print dialog integration.
+- The Android OS print flow reports `needsVerification` after submission because the system print dialog does not expose reliable printer-side physical completion telemetry. This is not a vendor SDK integration and physical output remains unverified.
+- Added operator queue history and controls, plus print actions from reviewed gallery sessions.
+- CI surfaced compile/analyzer issues in the initial integration; fixes have been pushed and a fresh full CI run is required before marking the phase verified.
+
+### Live Slideshow implementation notes (2026-12-18)
+
+- Added a protected fullscreen slideshow route with immersive display mode, black presentation background, animated transitions, configurable event rotation interval, manual previous/next controls, pause/resume, and exit.
+- Slideshow content is loaded only from the active event's sessions explicitly approved for slideshow. Missing files are skipped without blocking the remaining gallery.
+- Added an operator launch control in the event gallery. Launch is disabled when the event's slideshow setting is disabled.
+- Android secondary-display / native Presentation support remains a later hardware-specific enhancement; current implementation presents fullscreen on the app's active display.
+- Physical tablet/display testing remains pending.

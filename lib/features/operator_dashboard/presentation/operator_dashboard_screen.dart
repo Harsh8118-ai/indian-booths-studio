@@ -614,17 +614,17 @@ class _PrinterTab extends ConsumerWidget {
                               children: [
                                 if (job.status == PrintJobStatus.awaitingApproval)
                                   TextButton.icon(
-                                    onPressed: () async { await ref.read(printQueueManagerProvider).approve(job.id); await ref.read(printQueueManagerProvider).processNext(); ref.invalidate(_printJobsProvider(event.id)); },
+                                    onPressed: () async { await ref.read(printQueueManagerProvider).approve(job.id, eventId: event.id); await ref.read(printQueueManagerProvider).processJob(job.id, eventId: event.id); ref.invalidate(_printJobsProvider(event.id)); },
                                     icon: const Icon(Icons.verified_outlined), label: const Text('Approve & Print'),
                                   ),
                                 if (job.status == PrintJobStatus.pending)
                                   TextButton.icon(
-                                    onPressed: () async { await ref.read(printQueueManagerProvider).processNext(); ref.invalidate(_printJobsProvider(event.id)); },
+                                    onPressed: () async { await ref.read(printQueueManagerProvider).processJob(job.id, eventId: event.id); ref.invalidate(_printJobsProvider(event.id)); },
                                     icon: const Icon(Icons.print_outlined), label: const Text('Process'),
                                   ),
                                 if (job.status == PrintJobStatus.failed)
                                   TextButton.icon(
-                                    onPressed: () async { await ref.read(printQueueManagerProvider).retry(job.id); ref.invalidate(_printJobsProvider(event.id)); },
+                                    onPressed: () async { await ref.read(printQueueManagerProvider).retry(job.id, eventId: event.id); ref.invalidate(_printJobsProvider(event.id)); },
                                     icon: const Icon(Icons.refresh), label: const Text('Retry'),
                                   ),
                                 if ([PrintJobStatus.completed, PrintJobStatus.failed, PrintJobStatus.needsVerification].contains(job.status))
@@ -634,7 +634,7 @@ class _PrinterTab extends ConsumerWidget {
                                   ),
                                 if ([PrintJobStatus.awaitingApproval, PrintJobStatus.pending, PrintJobStatus.failed].contains(job.status))
                                   TextButton.icon(
-                                    onPressed: () async { await ref.read(printQueueManagerProvider).cancel(job.id); ref.invalidate(_printJobsProvider(event.id)); },
+                                    onPressed: () async { await ref.read(printQueueManagerProvider).cancel(job.id, eventId: event.id); ref.invalidate(_printJobsProvider(event.id)); },
                                     icon: const Icon(Icons.cancel_outlined), label: const Text('Cancel'),
                                   ),
                               ],
@@ -1458,7 +1458,7 @@ class _GallerySessionCard extends ConsumerWidget {
                         approvalMode: printApprovalMode,
                       );
                       if (job.status == PrintJobStatus.pending) {
-                        await queue.processNext();
+                        await queue.processNext(eventId: eventId);
                       }
                       onChanged();
                       if (context.mounted) {
@@ -1490,8 +1490,8 @@ class _GallerySessionCard extends ConsumerWidget {
                         job.sessionId == session.id &&
                         job.status == PrintJobStatus.awaitingApproval).toList();
                       if (waiting.isEmpty) throw StateError('No print job is waiting for approval.');
-                      await queue.approve(waiting.first.id);
-                      final processedJob = await queue.processNext();
+                      await queue.approve(waiting.first.id, eventId: eventId);
+                      final processedJob = await queue.processNext(eventId: eventId);
                       onChanged();
                       final statusMessage = processedJob == null
                           ? 'No pending print job was processed.'

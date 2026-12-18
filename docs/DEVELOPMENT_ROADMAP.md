@@ -304,3 +304,13 @@
 - Interrupted-session resume is disabled when the recovery record contains media or sequence integrity issues, while archive remains available without deleting source files.
 - Operator review, slideshow approval and archive updates now include event ownership and allowed-state predicates, and only invalidate the gallery after exactly one row changes.
 - No build, analyzer or test run was performed in this batch, per the deferred-verification workflow.
+
+
+### Print Workflow Reliability v1 (2026-12-19)
+
+- Print enqueue validates event/session ownership and resolves only non-absolute source paths inside the owning event workspace. Idempotency includes source, format and copy count; explicit reprints retain independent job identities.
+- Queue claims run in a SQLite transaction with conditional event/job/status predicates. Targeted processing ensures approval cannot accidentally submit another event's oldest pending job.
+- Approve, cancel and retry transitions are event-scoped, conditional on allowed prior states, and require exactly one affected row. Manual retries are bounded; verification-required jobs cannot be blindly retried.
+- Missing sources fail before printer submission. Adapter exceptions after handoff become needsVerification because physical output may be ambiguous; crash recovery continues to flag interrupted printing rather than resubmitting it.
+- Operator actions now target the selected job and event. Guest requests retain idempotent enqueue and explicit approval.
+- Build, analyzer and tests remain deferred to the final verification pass.

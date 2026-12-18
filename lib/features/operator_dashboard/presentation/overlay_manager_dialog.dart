@@ -99,8 +99,8 @@ class _OverlayManagerDialogState extends ConsumerState<OverlayManagerDialog> {
       final scale = (canvasW / decoded.width)
           .clamp(0.01, canvasH / decoded.height)
           .clamp(0.01, 1.0);
-      final width = (decoded.width * scale).round().clamp(1, canvasW);
-      final height = (decoded.height * scale).round().clamp(1, canvasH);
+      final width = (decoded.width * scale).round().clamp(1, canvasW).toInt();
+      final height = (decoded.height * scale).round().clamp(1, canvasH).toInt();
       final layer = TemplateOverlayLayer(
         assetId: _uuid.v4(),
         relativePath: stored.relativePath,
@@ -175,7 +175,7 @@ class _OverlayManagerDialogState extends ConsumerState<OverlayManagerDialog> {
     return Center(
       child: Container(
         width: width,
-        height: height.clamp(120, 420),
+        height: height.clamp(120, 420).toDouble(),
         clipBehavior: Clip.hardEdge,
         decoration: BoxDecoration(
           color: Colors.white,
@@ -273,8 +273,8 @@ class _OverlayManagerDialogState extends ConsumerState<OverlayManagerDialog> {
             final newHeight = (newWidth / aspectRatio).round().clamp(1, canvasH);
             _updateLayer(index, TemplateOverlayLayer(
               assetId: layer.assetId, relativePath: layer.relativePath, role: layer.role,
-              xPx: layer.xPx.clamp(0, canvasW - newWidth),
-              yPx: layer.yPx.clamp(0, canvasH - newHeight),
+              xPx: layer.xPx.clamp(0, canvasW - newWidth).toInt(),
+              yPx: layer.yPx.clamp(0, canvasH - newHeight).toInt(),
               widthPx: newWidth, heightPx: newHeight, opacity: layer.opacity,
               rotationDegrees: layer.rotationDegrees, zIndex: layer.zIndex,
             ));
@@ -319,7 +319,7 @@ class _OverlayManagerDialogState extends ConsumerState<OverlayManagerDialog> {
     double min = 0,
     String? displayValue,
   }) {
-    final safeValue = value.clamp(min, max);
+    final safeValue = value.clamp(min, max).toDouble();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
       child: Row(

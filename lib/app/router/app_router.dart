@@ -8,6 +8,7 @@ import '../../features/operator_auth/application/operator_auth_controller.dart';
 import '../../features/operator_auth/presentation/operator_login_screen.dart';
 import '../../features/operator_dashboard/presentation/operator_dashboard_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/slideshow/presentation/slideshow_screen.dart';
 import '../../features/splash/presentation/splash_screen.dart';
 import '../../features/welcome/presentation/welcome_screen.dart';
 
@@ -19,6 +20,7 @@ abstract final class AppRoutes {
   static const String operatorEvents = '/operator/events';
   static const String operatorSettings = '/operator/settings';
   static const String operatorCapture = '/operator/capture';
+  static const String operatorSlideshow = '/operator/slideshow';
 }
 
 /// Bridges Riverpod auth state to GoRouter's refreshListenable without
@@ -47,7 +49,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final isProtectedOperatorRoute = path == AppRoutes.operatorDashboard ||
           path == AppRoutes.operatorEvents ||
           path == AppRoutes.operatorSettings ||
-          path == AppRoutes.operatorCapture;
+          path == AppRoutes.operatorCapture ||
+          path == AppRoutes.operatorSlideshow;
 
       if (isProtectedOperatorRoute && !authNotifier.isAuthenticated) {
         return AppRoutes.operatorLogin;
@@ -83,6 +86,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.operatorCapture,
         builder: (context, state) => const CaptureScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.operatorSlideshow,
+        builder: (context, state) => const SlideshowScreen(),
       ),
       GoRoute(
         path: AppRoutes.operatorSettings,

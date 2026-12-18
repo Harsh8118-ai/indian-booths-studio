@@ -22,11 +22,11 @@
 
 - **Storage & Database:** Implement Drift SQLite schema (`events`, `event_settings`, `sessions`, `captures`, `templates`, `template_assets`, `application_settings`), migrations, workspace isolation, and startup crash recovery.
 - **Event Management:** Full Create/Edit/Switch/Archive Event workflows with strict directory & query scoping.
-- **Camera Engine (Android):** `MobileCameraDriver` built on `camera` + Kotlin Camera2/CameraX enhancements (mirroring, AE/AF lock, disconnect handling).
-- **Capture Engine:** Configurable N-shot countdown sequence, retake workflow, atomic file persistence, and video capture mode.
+- **Camera Engine (Android):** [In progress] `MobileCameraDriver` using Flutter's endorsed CameraX plugin for built-in front/rear discovery, preview, capture, permission handling, and lifecycle reconnect. DSLR devices are filtered out and deferred to Phase 3.
+- **Capture Engine:** [In progress] Configurable N-shot countdown, retake workflow, per-event/session original-photo storage, SHA-256 integrity metadata, and SQLite session/capture records. Video capture remains deferred.
 - **Template Engine:** `TemplateDefinition` parser, built-in `4×6` (`1200×1800`) and `2×6` (`600×1800`) templates, custom PNG/JPG upload, aspect-ratio-safe isolate compositor.
 - **Sharing Engine:** Embedded `shelf` local HTTP server + expiring `ShareToken` issuance + `qr_flutter` guest QR modal + Android native share fallback.
-- **Exit Gate:** 100 consecutive offline multi-shot sessions on a physical Android tablet without crash, memory leak, or lost original image.
+- **Exit Gate:** Pending physical-device validation: 100 consecutive offline multi-shot sessions on a target Android tablet without crash, memory leak, or lost original image.
 
 ---
 
@@ -69,3 +69,12 @@
 - Implement `AiTransformProvider` (cloud API and/or local GPU inference node) behind feature flags.
 - Add AI Theme selector to Guest Mode (Royal Mughal Court, Bollywood Poster, Magazine Cover, Anime, 3D Character, etc.).
 - Optional cloud gallery sync / SMS / WhatsApp delivery queue (retries automatically when internet is available).
+
+
+### Phase 1A implementation notes (2026-12-18)
+
+- Added the official Flutter `camera` plugin and an Android-first `MobileCameraDriver`; built-in front/rear cameras are supported while external/DSLR cameras are excluded.
+- Added the operator Capture Studio route with live preview, configurable countdown and shot count, retake-last, and offline event-isolated original image persistence.
+- Session and capture metadata are written to the existing Drift tables. Original files are written through the atomic media storage service.
+- Android camera permission is declared in the manifest. Camera resources are released and reconnected across app lifecycle transitions.
+- Added a GitHub Actions workflow to generate Drift code, analyze, test, and build a debug APK. Hardware validation still requires a physical Android device; no device is connected to the development environment.

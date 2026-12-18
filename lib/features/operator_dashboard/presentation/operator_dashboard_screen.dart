@@ -583,6 +583,8 @@ class _PrinterTab extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
+        _PrinterProfilesPanel(printerSnapshot: printerSnapshot),
+        const SizedBox(height: AppSpacing.lg),
         if (event == null)
           const StudioCard(child: Text('Select an event to view its print queue.'))
         else
@@ -647,6 +649,66 @@ class _PrinterTab extends ConsumerWidget {
           ),
       ],
     );
+  }
+}
+
+
+class _PrinterProfilesPanel extends ConsumerWidget {
+  const _PrinterProfilesPanel({required this.printerSnapshot});
+  final PrinterHealthSnapshot printerSnapshot;
+
+  Future<void> _editProfile(BuildContext context, WidgetRef ref, {PrinterProfile? profile}) async {
+    final name = TextEditingController(text: profile?.displayName ?? '');
+    final identifier = TextEditingController(text: profile?.hardwareIdentifier ?? '');
+    var paper = profile?.paperSize ?? '4x6';
+    var cut = profile?.cutMode ?? 'standard';
+    var makeDefault = profile?.isDefault ?? true;
+    final saved = await showDialog<bool>(context: context, builder: (dialogContext) => StatefulBuilder(builder: (context, setLocal) => AlertDialog(
+      title: Text(profile == null ? 'Add Printer Profile' : 'Edit Printer Profile'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: name, decoration: const InputDecoration(labelText: 'Display name', hintText: 'e.g. DNP Event Printer')),
+        const SizedBox(height: AppSpacing.sm),
+        TextField(controller: identifier, decoration: const InputDecoration(labelText: 'Printer identifier / model', hintText: 'e.g. Android system printer name')),
+        const SizedBox(height: AppSpacing.sm),
+        DropdownButtonFormField<String>(value: paper, decoration: const InputDecoration(labelText: 'Paper format'), items: const [DropdownMenuItem(value: '4x6', child: Text('4×6 inch')), DropdownMenuItem(value: '2x6', child: Text('2×6 inch strip'))], onChanged: (value) { if (value != null) setLocal(() => paper = value); }),
+        const SizedBox(height: AppSpacing.sm),
+        DropdownButtonFormField<String>(value: cut, decoration: const InputDecoration(labelText: 'Cut mode (profile metadata)'), items: const [DropdownMenuItem(value: 'standard', child: Text('Standard')), DropdownMenuItem(value: 'auto', child: Text('Automatic')), DropdownMenuItem(value: 'manual', child: Text('Manual'))], onChanged: (value) { if (value != null) setLocal(() => cut = value); }),
+        CheckboxListTile(contentPadding: EdgeInsets.zero, value: makeDefault, title: const Text('Use as default printer profile'), onChanged: (value) => setLocal(() => makeDefault = value ?? false)),
+        const Text('The Android system print dialog still selects the actual printer for each print. Profile settings are saved locally and do not pair hardware.', style: TextStyle(fontSize: 12)),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Save Profile'))],
+    )));
+    if (saved == true) {
+      try {
+        await ref.read(printerProfileRepositoryProvider).save(id: profile?.id ?? const Uuid().v4(), displayName: name.text, adapterType: 'android_os_spooler', hardwareIdentifier: identifier.text, paperSize: paper, cutMode: cut, makeDefault: makeDefault);
+        ref.invalidate(printerProfilesProvider);
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Printer profile saved.')));
+      } catch (error) {
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save printer profile: $error')));
+      }
+    }
+    name.dispose(); identifier.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profiles = ref.watch(printerProfilesProvider);
+    final adapter = ref.read(printerAdapterProvider);
+    return StudioCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [Expanded(child: Text('Printer Profiles & Setup', style: Theme.of(context).textTheme.titleMedium)), TextButton.icon(onPressed: () => _editProfile(context, ref), icon: const Icon(Icons.add), label: const Text('Add'))]),
+      const SizedBox(height: AppSpacing.xs),
+      Text(adapter.adapterName + (adapter.isSupportedOnCurrentBuild ? ' • Supported on this device' : ' • Unsupported on this build'), style: Theme.of(context).textTheme.bodySmall),
+      const SizedBox(height: AppSpacing.sm),
+      Row(children: [Expanded(child: Text(printerSnapshot.statusMessage, style: Theme.of(context).textTheme.bodySmall)), OutlinedButton.icon(onPressed: !adapter.isSupportedOnCurrentBuild || printerSnapshot.status == PrinterConnectionStatus.connecting ? null : () async { try { await adapter.connect(); final current = await ref.read(printerProfileRepositoryProvider).list(); final selected = current.where((p) => p.isDefault).firstOrNull; if (selected != null) await ref.read(printerProfileRepositoryProvider).recordConnected(selected.id); ref.invalidate(printerProfilesProvider); } catch (error) { if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Printer setup unavailable: $error'))); } }, icon: const Icon(Icons.link), label: const Text('Check Service'))]),
+      const SizedBox(height: AppSpacing.sm),
+      profiles.when(
+        loading: () => const LinearProgressIndicator(),
+        error: (error, stack) => Text('Could not load profiles: $error'),
+        data: (items) => items.isEmpty ? const Text('No saved printer profiles. Add one to record printer name, paper and cut preferences.') : Column(children: items.map((profile) => ListTile(contentPadding: EdgeInsets.zero, leading: Icon(profile.isDefault ? Icons.check_circle : Icons.print_outlined), title: Text(profile.displayName), subtitle: Text('${profile.hardwareIdentifier} • ${profile.paperSize} • ${profile.cutMode} cut${profile.lastConnectedAt == null ? '' : ' • Checked ${DateFormat.yMMMd().add_jm().format(profile.lastConnectedAt!.toLocal())}'}'), trailing: PopupMenuButton<String>(onSelected: (action) async { try { final repository = ref.read(printerProfileRepositoryProvider); if (action == 'default') await repository.setDefault(profile.id); if (action == 'edit') { await _editProfile(context, ref, profile: profile); return; } if (action == 'delete') await repository.delete(profile.id); ref.invalidate(printerProfilesProvider); } catch (error) { if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Printer profile action failed: $error'))); } }, itemBuilder: (_) => [if (!profile.isDefault) const PopupMenuItem(value: 'default', child: Text('Set as default')), const PopupMenuItem(value: 'edit', child: Text('Edit')), const PopupMenuItem(value: 'delete', child: Text('Delete'))]),),).toList()),
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      Text('Capabilities: ${adapter.capabilities.supportedFormats.map((format) => format.label).join(' • ')} • Hardware completion telemetry: ${adapter.capabilities.supportsHardwareCompletionTelemetry ? 'Available' : 'Unavailable'}', style: Theme.of(context).textTheme.bodySmall),
+    ]));
   }
 }
 

@@ -314,3 +314,12 @@
 - Missing sources fail before printer submission. Adapter exceptions after handoff become needsVerification because physical output may be ambiguous; crash recovery continues to flag interrupted printing rather than resubmitting it.
 - Operator actions now target the selected job and event. Guest requests retain idempotent enqueue and explicit approval.
 - Build, analyzer and tests remain deferred to the final verification pass.
+
+
+### Printer Configuration & Hardware Readiness v1 (2026-12-19)
+
+- Added persistent local printer profiles using the existing printer_settings table: display name, model/identifier, adapter type, supported paper selection metadata, cut preference, default selection and last service-check timestamp.
+- Added profile create/edit/default/delete flows in the operator Printer tab, with validation and transactional default switching. Deleting the default selects a remaining profile when available.
+- Added an Android print-service readiness action and surfaced adapter support, supported output formats and hardware completion telemetry limitations.
+- Important boundary: Android's current system print integration still invokes the OS print dialog per job; saved profiles record operator configuration but do not claim direct printer pairing, discovery, cut control or hardware status telemetry. Vendor SDK integration remains a separate phase.
+- Build, analyzer and tests remain deferred to the final verification pass.

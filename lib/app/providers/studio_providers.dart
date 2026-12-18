@@ -8,6 +8,7 @@ import '../../data/database/database_connection.dart';
 import '../../data/database/studio_database.dart';
 import '../../data/events/drift_event_repository.dart';
 import '../../data/settings/drift_settings_repository.dart';
+import '../../data/printing/printer_profile_repository.dart';
 import '../../data/templates/drift_template_repository.dart';
 import '../../domain/camera/camera_driver.dart';
 import '../../domain/events/event_repository.dart';
@@ -104,3 +105,6 @@ final printQueueManagerProvider = Provider<PrintQueueManager>((ref) {
     adapter: ref.watch(printerAdapterProvider),
   );
 });
+
+final printerProfileRepositoryProvider = Provider<PrinterProfileRepository>((ref) => PrinterProfileRepository(ref.watch(studioDatabaseProvider)));
+final printerProfilesProvider = FutureProvider<List<PrinterProfile>>((ref) => ref.watch(printerProfileRepositoryProvider).list());

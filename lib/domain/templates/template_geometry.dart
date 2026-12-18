@@ -25,5 +25,16 @@ class TemplateGeometry {
         throw ArgumentError('Photo slot ${slot.slotIndex} is outside the template canvas.');
       }
     }
+    for (final layer in template.overlayLayers) {
+      if (layer.assetId.trim().isEmpty || layer.relativePath.trim().isEmpty ||
+          layer.widthPx <= 0 || layer.heightPx <= 0 ||
+          layer.xPx < 0 || layer.yPx < 0 ||
+          layer.xPx + layer.widthPx > template.canvasWidthPx ||
+          layer.yPx + layer.heightPx > template.canvasHeightPx ||
+          !layer.opacity.isFinite || layer.opacity < 0 || layer.opacity > 1 ||
+          !layer.rotationDegrees.isFinite) {
+        throw ArgumentError('Overlay layer ${layer.assetId} has invalid geometry or opacity.');
+      }
+    }
   }
 }

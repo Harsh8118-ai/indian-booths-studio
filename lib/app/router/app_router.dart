@@ -81,6 +81,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const EventSelectionScreen(),
       ),
       GoRoute(
+        path: AppRoutes.operatorCapture,
+        builder: (context, state) => const CaptureScreen(),
+      ),
+      GoRoute(
         path: AppRoutes.operatorSettings,
         builder: (context, state) => const SettingsScreen(),
       ),

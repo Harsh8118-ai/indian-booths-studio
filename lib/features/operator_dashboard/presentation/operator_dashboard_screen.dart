@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 
 import '../../../app/providers/studio_providers.dart';
 import '../../../app/router/app_router.dart';
-import '../../../core/config/app_constants.dart';
 import '../../../core/design_system/app_colors.dart';
 import '../../../core/design_system/app_spacing.dart';
 import '../../../domain/camera/camera_driver.dart';
@@ -599,18 +598,18 @@ class _TemplatesTab extends ConsumerWidget {
       const SizedBox(height: AppSpacing.lg),
       templates.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stack) => StudioCard(child: Text('Could not load templates: ' + error.toString())),
+        error: (error, stack) => StudioCard(child: Text('Could not load templates: $error')),
         data: (items) {
           final available = items.where((item) => item.printFormat == event.settings.printFormat && item.photoSlots.length == event.settings.photosPerSession).toList();
           final builtin = TemplateCatalog.builtIns(format: event.settings.printFormat, photoCount: event.settings.photosPerSession).single;
           if (!available.any((item) => item.id == builtin.id)) available.add(builtin);
           return Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.md, children: available.map((template) {
-            final selected = activeId.valueOrNull == template.id;
+            final selected = activeId.value == template.id;
             return SizedBox(width: 320, child: StudioCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [Expanded(child: Text(template.name, style: Theme.of(context).textTheme.titleMedium)), if (selected) const StudioStatusBadge(label: 'ACTIVE', tone: StudioBadgeTone.success)]),
               const SizedBox(height: AppSpacing.sm),
-              Text(template.canvasWidthPx.toString() + ' × ' + template.canvasHeightPx.toString() + ' px • ' + template.dpi.toString() + ' DPI'),
-              Text(template.photoSlots.length.toString() + ' photo slots • ' + template.printFormat.label),
+              Text('${template.canvasWidthPx} × ${template.canvasHeightPx} px • ${template.dpi} DPI'),
+              Text('${template.photoSlots.length} photo slots • ${template.printFormat.label}'),
               const SizedBox(height: AppSpacing.md),
               StudioButton(label: selected ? 'Selected' : 'Use This Template', icon: selected ? Icons.check_circle : Icons.check, variant: selected ? StudioButtonVariant.tonal : StudioButtonVariant.primary, onPressed: selected ? null : () async {
                 try {
@@ -619,9 +618,9 @@ class _TemplatesTab extends ConsumerWidget {
                   await repository.setActive(event.id, template.id);
                   ref.invalidate(_eventTemplatesProvider(event.id));
                   ref.invalidate(_activeTemplateIdProvider(event.id));
-                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(template.name + ' is now active.')));
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${template.name} is now active.')));
                 } catch (error) {
-                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not activate template: ' + error.toString())));
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not activate template: $error')));
                 }
               })
             ])));

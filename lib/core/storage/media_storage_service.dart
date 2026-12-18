@@ -266,6 +266,47 @@ class MediaStorageService implements StorageEngine {
     }
   }
 
+  /// Atomically stores an event-owned template/overlay asset. The returned
+  /// path is relative to the event workspace and never shared across events.
+  Future<StoredMediaFile> writeEventTemplateAssetAtomically({
+    required String eventId,
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    if (bytes.isEmpty) {
+      throw const MediaStorageException('Cannot write an empty template asset.');
+    }
+    if (fileName.contains('/') || fileName.contains(r'\\') ||
+        fileName.contains('..') || fileName.trim().isEmpty) {
+      throw EventIsolationException('Unsafe template asset filename "$fileName".');
+    }
+    final eventDir = await ensureEventWorkspace(eventId);
+    final directory = Directory(p.join(eventDir.path, 'Templates', 'Overlays'));
+    await directory.create(recursive: true);
+    final relativePath = p.join('Templates', 'Overlays', fileName);
+    final target = await resolveScopedFile(eventId: eventId, relativePath: relativePath);
+    if (await target.exists()) {
+      throw MediaStorageException('Refusing to overwrite template asset: $relativePath');
+    }
+    final staging = File('${target.path}.tmp');
+    try {
+      await staging.writeAsBytes(bytes, flush: true);
+      if (await staging.length() != bytes.length) {
+        throw const MediaStorageException('Incomplete template asset write.');
+      }
+      await staging.rename(target.path);
+      return StoredMediaFile(
+        relativePath: relativePath,
+        absolutePath: target.path,
+        byteSize: bytes.length,
+        sha256Checksum: sha256.convert(bytes).toString(),
+      );
+    } catch (_) {
+      if (await staging.exists()) await staging.delete();
+      rethrow;
+    }
+  }
+
   /// Reads bytes only if the target resolves strictly inside [eventId].
   Future<Uint8List> readScopedMediaBytes({
     required String eventId,

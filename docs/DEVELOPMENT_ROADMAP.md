@@ -221,3 +221,11 @@
 - Added selected-frame highlighting and numbering, plus per-photo reset controls. Neutral frames reuse their untouched originals during recomposition to reduce unnecessary image processing.
 - QR delivery now respects the event's QR-sharing setting, and sharing/printing actions remain unavailable during edits or retakes to prevent stale output delivery.
 - Retake flow clears the previous preview references before capture; finishing a session resets guest edit state for the next group.
+
+
+### Guest Kiosk Branding & Customization v1 (2026-12-18)
+
+- Added event-isolated guest branding metadata stored under each event's Metadata workspace, separate from the application-wide settings and other events.
+- Operators can upload a custom event logo and configure welcome subtitle, ready-screen heading/subtitle, and personalized instruction introduction from Event Selection → Guest Branding.
+- The guest welcome and ready screens load and display the active event's logo and custom copy, falling back to the standard kiosk wording when fields are blank.
+- Logo files are stored inside the owning event workspace; branding metadata uses a staged write before replacement.

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -305,6 +306,33 @@ class MediaStorageService implements StorageEngine {
       if (await staging.exists()) await staging.delete();
       rethrow;
     }
+  }
+
+
+  /// Persists event-specific guest kiosk branding in the owning event workspace.
+  Future<void> saveGuestBranding({
+    required String eventId,
+    required Map<String, String> branding,
+  }) async {
+    final eventDir = await ensureEventWorkspace(eventId);
+    final metadata = Directory(p.join(eventDir.path, 'Metadata'));
+    await metadata.create(recursive: true);
+    final target = File(p.join(metadata.path, 'guest_branding.json'));
+    final staging = File('${target.path}.tmp');
+    await staging.writeAsString(jsonEncode(branding), flush: true);
+    if (await target.exists()) await target.delete();
+    await staging.rename(target.path);
+  }
+
+  Future<Map<String, String>> readGuestBranding(String eventId) async {
+    final file = await resolveScopedFile(
+      eventId: eventId,
+      relativePath: p.join('Metadata', 'guest_branding.json'),
+    );
+    if (!await file.exists()) return const {};
+    final decoded = jsonDecode(await file.readAsString());
+    if (decoded is! Map) return const {};
+    return decoded.map((key, value) => MapEntry(key.toString(), value.toString()));
   }
 
   /// Reads bytes only if the target resolves strictly inside [eventId].

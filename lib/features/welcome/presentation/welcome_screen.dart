@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -19,6 +20,7 @@ class WelcomeScreen extends ConsumerWidget {
     final auth = ref.watch(operatorAuthProvider);
     final theme = Theme.of(context);
     final settings = event?.settings;
+    final brandingFuture = event == null ? null : ref.read(mediaStorageServiceProvider).readGuestBranding(event.id);
     return Scaffold(
       backgroundColor: AppColors.ivoryBackground,
       body: SafeArea(
@@ -64,6 +66,22 @@ class WelcomeScreen extends ConsumerWidget {
                       icon: event == null ? Icons.event_busy_outlined : Icons.auto_awesome_outlined,
                     ),
                     const SizedBox(height: AppSpacing.lg),
+                    if (event != null) FutureBuilder<Map<String, String>>(
+                      future: brandingFuture,
+                      builder: (context, snapshot) {
+                        final branding = snapshot.data ?? const <String, String>{};
+                        final logoPath = branding['logoPath'];
+                        return Column(children: [
+                          if (logoPath != null && logoPath.isNotEmpty)
+                            FutureBuilder<File>(
+                              future: ref.read(mediaStorageServiceProvider).resolveScopedFile(eventId: event.id, relativePath: logoPath),
+                              builder: (context, fileSnapshot) => fileSnapshot.hasData && fileSnapshot.data!.existsSync()
+                                  ? Padding(padding: const EdgeInsets.only(bottom: AppSpacing.md), child: Image.file(fileSnapshot.data!, height: 88, fit: BoxFit.contain))
+                                  : const SizedBox.shrink(),
+                            ),
+                        ]);
+                      },
+                    ),
                     Text(event?.name ?? AppConstants.appName, textAlign: TextAlign.center,
                       style: theme.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700, height: 1.08)),
                     const SizedBox(height: AppSpacing.md),
@@ -73,6 +91,16 @@ class WelcomeScreen extends ConsumerWidget {
                       style: theme.textTheme.titleMedium?.copyWith(color: AppColors.charcoalSecondary),
                     ),
                     const SizedBox(height: AppSpacing.xl),
+                    if (event != null) FutureBuilder<Map<String, String>>(
+                      future: brandingFuture,
+                      builder: (context, snapshot) {
+                        final subtitle = snapshot.data?['welcomeSubtitle'];
+                        return subtitle == null || subtitle.isEmpty ? const SizedBox.shrink() : Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                          child: Text(subtitle, textAlign: TextAlign.center, style: theme.textTheme.titleMedium?.copyWith(color: AppColors.charcoalSecondary)),
+                        );
+                      },
+                    ),
                     if (event != null)
                       StudioCard(padding: const EdgeInsets.all(AppSpacing.lg), child: Wrap(
                         alignment: WrapAlignment.spaceEvenly, runSpacing: AppSpacing.md,

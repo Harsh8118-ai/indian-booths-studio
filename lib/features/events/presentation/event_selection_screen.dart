@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router/app_router.dart';
+import '../../../app/providers/studio_providers.dart';
 import '../../../core/design_system/app_colors.dart';
 import '../../../core/design_system/app_spacing.dart';
 import '../../../domain/events/event_models.dart';
@@ -28,6 +31,10 @@ class _EventSelectionScreenState extends ConsumerState<EventSelectionScreen> {
       context: context,
       builder: (_) => const _CreateEventDialog(),
     );
+  }
+
+  Future<void> _showBrandingDialog(StudioEvent event) async {
+    await showDialog<void>(context: context, builder: (_) => _GuestBrandingDialog(event: event));
   }
 
   Future<void> _confirmDeleteEvent(StudioEvent event) async {
@@ -141,6 +148,7 @@ class _EventSelectionScreenState extends ConsumerState<EventSelectionScreen> {
                                 .read(eventControllerProvider.notifier)
                                 .archiveEvent(event.id),
                             onDelete: () => _confirmDeleteEvent(event),
+                            onBranding: () => _showBrandingDialog(event),
                           ),
                           const SizedBox(height: AppSpacing.md),
                         ],
@@ -319,6 +327,7 @@ class _EventTile extends StatelessWidget {
     required this.onActivate,
     required this.onArchive,
     required this.onDelete,
+    required this.onBranding,
   });
 
   final StudioEvent event;
@@ -326,6 +335,7 @@ class _EventTile extends StatelessWidget {
   final VoidCallback onActivate;
   final VoidCallback onArchive;
   final VoidCallback onDelete;
+  final VoidCallback onBranding;
 
   @override
   Widget build(BuildContext context) {
@@ -376,6 +386,7 @@ class _EventTile extends StatelessWidget {
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
             children: [
+              StudioButton(label: 'Guest Branding', icon: Icons.branding_watermark_outlined, variant: StudioButtonVariant.secondary, onPressed: onBranding),
               if (!isActive && !isArchived)
                 StudioButton(
                   label: 'Activate Event',
@@ -401,4 +412,95 @@ class _EventTile extends StatelessWidget {
       ),
     );
   }
+}
+
+
+class _GuestBrandingDialog extends ConsumerStatefulWidget {
+  const _GuestBrandingDialog({required this.event});
+  final StudioEvent event;
+  @override
+  ConsumerState<_GuestBrandingDialog> createState() => _GuestBrandingDialogState();
+}
+
+class _GuestBrandingDialogState extends ConsumerState<_GuestBrandingDialog> {
+  final _welcomeSubtitle = TextEditingController();
+  final _readyTitle = TextEditingController();
+  final _readySubtitle = TextEditingController();
+  final _instructionIntro = TextEditingController();
+  final _logoPath = TextEditingController();
+  bool _saving = false;
+  bool _loading = true;
+
+  @override
+  void initState() { super.initState(); _load(); }
+  Future<void> _load() async {
+    final data = await ref.read(mediaStorageServiceProvider).readGuestBranding(widget.event.id);
+    if (!mounted) return;
+    _welcomeSubtitle.text = data['welcomeSubtitle'] ?? '';
+    _readyTitle.text = data['readyTitle'] ?? '';
+    _readySubtitle.text = data['readySubtitle'] ?? '';
+    _instructionIntro.text = data['instructionIntro'] ?? '';
+    _logoPath.text = data['logoPath'] ?? '';
+    setState(() => _loading = false);
+  }
+  Future<void> _pickLogo() async {
+    final result = await FilePicker.platform.pickFiles(type: FileType.image, allowMultiple: false, withData: true);
+    if (result == null || result.files.isEmpty) return;
+    final picked = result.files.single;
+    final bytes = picked.bytes;
+    if (bytes == null || bytes.isEmpty || bytes.length > 20 * 1024 * 1024) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Choose a readable image smaller than 20 MB.')));
+      return;
+    }
+    final ext = (picked.extension ?? 'png').toLowerCase();
+    final safeExt = ['png', 'jpg', 'jpeg', 'webp'].contains(ext) ? ext : 'png';
+    setState(() => _saving = true);
+    try {
+      final stored = await ref.read(mediaStorageServiceProvider).writeEventTemplateAssetAtomically(
+        eventId: widget.event.id, fileName: 'guest_brand_${DateTime.now().microsecondsSinceEpoch}.$safeExt',
+        bytes: Uint8List.fromList(bytes),
+      );
+      if (mounted) { _logoPath.text = stored.relativePath; setState(() => _saving = false); }
+    } catch (error) {
+      if (mounted) { setState(() => _saving = false); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Logo import failed: $error'))); }
+    }
+  }
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(mediaStorageServiceProvider).saveGuestBranding(eventId: widget.event.id, branding: {
+        'welcomeSubtitle': _welcomeSubtitle.text.trim(),
+        'readyTitle': _readyTitle.text.trim(),
+        'readySubtitle': _readySubtitle.text.trim(),
+        'instructionIntro': _instructionIntro.text.trim(),
+        'logoPath': _logoPath.text.trim(),
+      });
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (mounted) { setState(() => _saving = false); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save guest branding: $error'))); }
+    }
+  }
+  @override
+  void dispose() {
+    _welcomeSubtitle.dispose(); _readyTitle.dispose(); _readySubtitle.dispose(); _instructionIntro.dispose(); _logoPath.dispose(); super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Guest Branding • ${widget.event.name}'),
+    content: SizedBox(width: 440, child: _loading ? const Center(child: CircularProgressIndicator()) : SingleChildScrollView(child: Column(
+      mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: _welcomeSubtitle, decoration: const InputDecoration(labelText: 'Welcome screen subtitle')),
+        TextField(controller: _readyTitle, decoration: const InputDecoration(labelText: 'Ready screen heading')),
+        TextField(controller: _readySubtitle, decoration: const InputDecoration(labelText: 'Ready screen subtitle')),
+        TextField(controller: _instructionIntro, decoration: const InputDecoration(labelText: 'Instruction introduction')),
+        const SizedBox(height: 8),
+        Row(children: [Expanded(child: Text(_logoPath.text.isEmpty ? 'No event logo selected' : _logoPath.text.split('/').last, overflow: TextOverflow.ellipsis)), TextButton.icon(onPressed: _saving ? null : _pickLogo, icon: const Icon(Icons.upload_file), label: const Text('Upload logo'))]),
+        const Text('Leave text fields blank to use the default kiosk copy.', style: TextStyle(fontSize: 12)),
+      ],
+    ))),
+    actions: [
+      TextButton(onPressed: _saving ? null : () => Navigator.of(context).pop(), child: const Text('Cancel')),
+      FilledButton(onPressed: _saving || _loading ? null : _save, child: Text(_saving ? 'Saving…' : 'Save branding')),
+    ],
+  );
 }

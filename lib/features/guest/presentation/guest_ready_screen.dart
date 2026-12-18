@@ -1,9 +1,11 @@
+import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../app/router/app_router.dart';
 import '../../../core/design_system/app_colors.dart';
 import '../../../core/design_system/app_spacing.dart';
+import '../../../app/providers/studio_providers.dart';
 import '../../../shared/widgets/studio_button.dart';
 import '../../../shared/widgets/studio_card.dart';
 import '../../events/application/event_controller.dart';
@@ -26,6 +28,7 @@ class GuestReadyScreen extends ConsumerWidget {
       ))));
     }
     final settings = event.settings;
+    final brandingFuture = ref.read(mediaStorageServiceProvider).readGuestBranding(event.id);
     final steps = <(IconData, String, String)>[
       (Icons.face_retouching_natural_outlined, 'Get into position', 'Stand comfortably in front of the camera and look towards the lens.'),
       (Icons.timer_outlined, 'Follow the countdown', 'The booth will count down before each photo. Get your pose ready.'),
@@ -41,10 +44,35 @@ class GuestReadyScreen extends ConsumerWidget {
         child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 680), child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Ready for your close-up?', style: theme.textTheme.displaySmall, textAlign: TextAlign.center),
+            FutureBuilder<Map<String, String>>(
+              future: brandingFuture,
+              builder: (context, snapshot) {
+                final branding = snapshot.data ?? const <String, String>{};
+                final logoPath = branding['logoPath'];
+                return Column(children: [
+                  if (logoPath != null && logoPath.isNotEmpty)
+                    FutureBuilder<File>(
+                      future: ref.read(mediaStorageServiceProvider).resolveScopedFile(eventId: event.id, relativePath: logoPath),
+                      builder: (context, fileSnapshot) => fileSnapshot.hasData && fileSnapshot.data!.existsSync()
+                          ? Padding(padding: const EdgeInsets.only(bottom: AppSpacing.md), child: Image.file(fileSnapshot.data!, height: 84, fit: BoxFit.contain))
+                          : const SizedBox.shrink(),
+                    ),
+                  Text(branding['readyTitle']?.isNotEmpty == true ? branding['readyTitle']! : 'Ready for your close-up?', style: theme.textTheme.displaySmall, textAlign: TextAlign.center),
+                  if (branding['readySubtitle']?.isNotEmpty == true) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(branding['readySubtitle']!, style: theme.textTheme.titleMedium, textAlign: TextAlign.center),
+                  ],
+                ]);
+              },
+            ),
             const SizedBox(height: AppSpacing.sm),
-            Text('Here is how your photo experience will work.',
-              style: theme.textTheme.titleMedium?.copyWith(color: AppColors.charcoalSecondary), textAlign: TextAlign.center),
+            FutureBuilder<Map<String, String>>(
+              future: brandingFuture,
+              builder: (context, snapshot) {
+                final text = snapshot.data?['instructionIntro'];
+                return Text(text?.isNotEmpty == true ? text! : 'Here is how your photo experience will work.', style: theme.textTheme.titleMedium?.copyWith(color: AppColors.charcoalSecondary), textAlign: TextAlign.center);
+              },
+            ),
             const SizedBox(height: AppSpacing.xl),
             for (var i = 0; i < steps.length; i++) ...[
               StudioCard(child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

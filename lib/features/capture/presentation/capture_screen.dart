@@ -122,6 +122,25 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     _sessionPersisted = true;
   }
 
+  Future<void> _finishSession() async {
+    if (_sessionPersisted && _sessionId != null) {
+      final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+      await ref.read(studioDatabaseProvider).customStatement(
+        'UPDATE sessions SET state = ?, completed_at = ?, updated_at = ? WHERE id = ?',
+        ['completed', now, now, _sessionId],
+      );
+    }
+    if (!mounted) return;
+    setState(() {
+      _photos.clear();
+      _captureIds.clear();
+      _sessionId = null;
+      _sessionPersisted = false;
+      _retakesUsed = 0;
+      _error = null;
+    });
+  }
+
   Future<void> _capture({bool isRetake = false}) async {
     final event = ref.read(eventControllerProvider).activeEvent;
     if (event == null || _capturing || _connecting || _selectedCamera == null) {
@@ -351,6 +370,13 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
                                 onPressed: _capturing ? null : () => _capture(isRetake: true),
                                 icon: const Icon(Icons.refresh),
                                 label: const Text('Retake Last'),
+                              ),
+                            const SizedBox(width: AppSpacing.md),
+                            if (_photos.length >= target)
+                              OutlinedButton.icon(
+                                onPressed: _capturing ? null : _finishSession,
+                                icon: const Icon(Icons.check_circle_outline),
+                                label: const Text('Finish & New Session'),
                               ),
                             const SizedBox(width: AppSpacing.md),
                             FilledButton.icon(

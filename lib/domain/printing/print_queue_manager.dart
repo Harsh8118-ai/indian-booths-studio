@@ -10,7 +10,7 @@ import 'printer_adapter.dart';
 
 /// Durable event-scoped print queue backed by Drift's PrintJobs table.
 class PrintQueueManager {
-  PrintQueueManager({required StudioDatabase database, required MediaStorageService storage, required PrinterAdapter adapter, Uuid? uuid}) : _database = database, _storage = storage, _adapter = adapter, _uuid = uuid ?? const Uuid();
+  PrintQueueManager({required this._database, required this._storage, required this._adapter, Uuid? uuid}) : _uuid = uuid ?? const Uuid();
   final StudioDatabase _database;
   final MediaStorageService _storage;
   final PrinterAdapter _adapter;
@@ -26,7 +26,7 @@ class PrintQueueManager {
     final file = await _storage.resolveScopedFile(eventId: eventId, relativePath: relativeFilePath);
     if (!await file.exists()) throw FileSystemException('Print source image does not exist', file.path);
     final digest = sha256.convert(utf8.encode(relativeFilePath)).toString();
-    final key = eventId + ':' + sessionId + ':' + digest;
+    final key = '$eventId:$sessionId:$digest';
     final existing = await _database.customSelect('SELECT * FROM print_jobs WHERE idempotency_key = ? LIMIT 1', variables: [Variable.withString(key)]).get();
     if (existing.isNotEmpty) return _fromRow(existing.first);
     final now = DateTime.now().toUtc();
@@ -41,7 +41,7 @@ class PrintQueueManager {
     final count = copies ?? original.copies;
     if (count < 1 || count > 10) throw ArgumentError.value(count, 'copies', 'Must be between 1 and 10.');
     final now = DateTime.now().toUtc();
-    final job = PrintJob(id: _uuid.v4(), eventId: original.eventId, sessionId: original.sessionId, idempotencyKey: 'reprint:' + _uuid.v4(), sourceFilePath: original.sourceFilePath, format: original.format, copies: count, status: PrintJobStatus.pending, createdAt: now, updatedAt: now, isReprint: true);
+    final job = PrintJob(id: _uuid.v4(), eventId: original.eventId, sessionId: original.sessionId, idempotencyKey: 'reprint:${_uuid.v4()}', sourceFilePath: original.sourceFilePath, format: original.format, copies: count, status: PrintJobStatus.pending, createdAt: now, updatedAt: now, isReprint: true);
     await _insert(job); return job;
   }
 
@@ -67,7 +67,7 @@ class PrintQueueManager {
     return _getJob(id);
   }
 
-  Future<PrintJob> _getJob(String id) async { final rows = await _database.customSelect('SELECT * FROM print_jobs WHERE id = ? LIMIT 1', variables: [Variable.withString(id)]).get(); if (rows.isEmpty) throw StateError('Print job not found: ' + id); return _fromRow(rows.first); }
+  Future<PrintJob> _getJob(String id) async { final rows = await _database.customSelect('SELECT * FROM print_jobs WHERE id = ? LIMIT 1', variables: [Variable.withString(id)]).get(); if (rows.isEmpty) throw StateError('Print job not found: $id'); return _fromRow(rows.first); }
   Future<void> _insert(PrintJob job) async { await _database.customStatement('INSERT INTO print_jobs (id, event_id, session_id, idempotency_key, source_file_path, print_format, copies, status, status_detail, retry_count, error_message, is_reprint, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [job.id, job.eventId, job.sessionId, job.idempotencyKey, job.sourceFilePath, job.format.name, job.copies, job.status.name, job.statusDetail, job.retryCount, job.errorMessage, job.isReprint ? 1 : 0, job.createdAt.millisecondsSinceEpoch, job.updatedAt.millisecondsSinceEpoch]); }
   Future<void> _setStatus(String id, PrintJobStatus status) async { final now = DateTime.now().toUtc().millisecondsSinceEpoch; await _database.customStatement('UPDATE print_jobs SET status = ?, updated_at = ?, completed_at = CASE WHEN ? IN (?, ?) THEN ? ELSE completed_at END WHERE id = ?', [status.name, now, status.name, PrintJobStatus.completed.name, PrintJobStatus.cancelled.name, now, id]); }
   PrintJob _fromRow(QueryRow row) {

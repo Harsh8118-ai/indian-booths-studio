@@ -64,6 +64,7 @@ class TemplateDefinition {
     this.eventId,
     this.backgroundAssetPath,
     this.overlayAssetPath,
+    this.overlayLayers = const [],
     this.isBuiltin = true,
   });
 
@@ -77,5 +78,6 @@ class TemplateDefinition {
   final String? eventId;
   final String? backgroundAssetPath;
   final String? overlayAssetPath;
+  final List<TemplateOverlayLayer> overlayLayers;
   final bool isBuiltin;
 }

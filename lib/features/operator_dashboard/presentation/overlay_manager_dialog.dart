@@ -170,12 +170,15 @@ class _OverlayManagerDialogState extends ConsumerState<OverlayManagerDialog> {
   }
 
   Widget _canvasPreview() {
-    final width = 320.0;
-    final height = width * widget.template.canvasHeightPx / widget.template.canvasWidthPx;
+    const maxWidth = 320.0;
+    const maxHeight = 420.0;
+    final aspect = widget.template.canvasWidthPx / widget.template.canvasHeightPx;
+    final width = (maxHeight * aspect).clamp(1.0, maxWidth).toDouble();
+    final height = width / aspect;
     return Center(
       child: Container(
         width: width,
-        height: height.clamp(120, 420).toDouble(),
+        height: height,
         clipBehavior: Clip.hardEdge,
         decoration: BoxDecoration(
           color: Colors.white,
@@ -235,7 +238,7 @@ class _OverlayManagerDialogState extends ConsumerState<OverlayManagerDialog> {
         _sliderRow(
           label: 'Horizontal position',
           value: layer.xPx.toDouble(),
-          max: (canvasW - layer.widthPx).toDouble().clamp(0, canvasW),
+          max: (canvasW - layer.widthPx).toDouble().clamp(0, canvasW).toDouble(),
           suffix: 'px',
           onChanged: (value) => _updateLayer(
             index,
@@ -250,7 +253,7 @@ class _OverlayManagerDialogState extends ConsumerState<OverlayManagerDialog> {
         _sliderRow(
           label: 'Vertical position',
           value: layer.yPx.toDouble(),
-          max: (canvasH - layer.heightPx).toDouble().clamp(0, canvasH),
+          max: (canvasH - layer.heightPx).toDouble().clamp(0, canvasH).toDouble(),
           suffix: 'px',
           onChanged: (value) => _updateLayer(
             index,

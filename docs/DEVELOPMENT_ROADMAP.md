@@ -169,3 +169,13 @@
 - Repository operations enforce event ownership, prohibit renaming/deleting built-in templates, and prevent deletion of the active template.
 - Deleting a template intentionally retains overlay files because assets may be shared by other templates; orphan cleanup is deferred to a dedicated asset lifecycle feature.
 - Added built-in/custom and active badges plus per-template management actions in the Template Library.
+
+
+### Visual Overlay Editor v2 (2026-12-18)
+
+- Added direct canvas selection and drag-to-position interaction for imported overlay layers, with movement constrained to the event template canvas.
+- Added a visible selection outline and corner resize handle for direct visual resizing.
+- Added optional aspect-ratio locking and independent height adjustment when unlocked.
+- Added layer ordering controls to send an overlay backward or bring it forward; z-index remains persisted with the template.
+- Canvas preview now includes photo-slot placeholders beneath the overlay stack, making it easier to judge frame and decorative placement before saving.
+- Existing precise position, width, opacity and rotation sliders remain available for fine adjustments.

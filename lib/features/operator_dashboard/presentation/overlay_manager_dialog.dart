@@ -33,6 +33,8 @@ class _OverlayManagerDialogState extends ConsumerState<OverlayManagerDialog> {
   final Map<String, File> _previewFiles = {};
   OverlayAssetRole _role = OverlayAssetRole.frame;
   bool _busy = false;
+  String? _selectedAssetId;
+  bool _lockAspectRatio = true;
 
   @override
   void initState() {
@@ -118,6 +120,7 @@ class _OverlayManagerDialogState extends ConsumerState<OverlayManagerDialog> {
       if (!mounted) return;
       setState(() {
         _layers.add(layer);
+        _selectedAssetId = layer.assetId;
         _previewFiles[layer.assetId] = file;
         _busy = false;
       });
@@ -132,7 +135,71 @@ class _OverlayManagerDialogState extends ConsumerState<OverlayManagerDialog> {
   }
 
   void _updateLayer(int index, TemplateOverlayLayer updated) {
-    setState(() => _layers[index] = updated);
+    setState(() {
+      _layers[index] = updated;
+      _selectedAssetId = updated.assetId;
+    });
+  }
+
+  TemplateOverlayLayer _copyLayer(
+    TemplateOverlayLayer layer, {
+    int? xPx,
+    int? yPx,
+    int? widthPx,
+    int? heightPx,
+    double? opacity,
+    double? rotationDegrees,
+    int? zIndex,
+  }) => TemplateOverlayLayer(
+    assetId: layer.assetId,
+    relativePath: layer.relativePath,
+    role: layer.role,
+    xPx: xPx ?? layer.xPx,
+    yPx: yPx ?? layer.yPx,
+    widthPx: widthPx ?? layer.widthPx,
+    heightPx: heightPx ?? layer.heightPx,
+    opacity: opacity ?? layer.opacity,
+    rotationDegrees: rotationDegrees ?? layer.rotationDegrees,
+    zIndex: zIndex ?? layer.zIndex,
+  );
+
+  void _moveLayerBy(int index, double dx, double dy, double scaleX, double scaleY) {
+    final layer = _layers[index];
+    _updateLayer(index, _copyLayer(
+      layer,
+      xPx: (layer.xPx + dx / scaleX).round().clamp(0, widget.template.canvasWidthPx - layer.widthPx),
+      yPx: (layer.yPx + dy / scaleY).round().clamp(0, widget.template.canvasHeightPx - layer.heightPx),
+    ));
+  }
+
+  void _resizeLayerBy(int index, double dx, double dy, double scaleX, double scaleY) {
+    final layer = _layers[index];
+    const minDimension = 16;
+    final aspect = layer.widthPx / layer.heightPx;
+    var width = (layer.widthPx + dx / scaleX).round()
+        .clamp(minDimension, widget.template.canvasWidthPx - layer.xPx);
+    var height = (layer.heightPx + dy / scaleY).round()
+        .clamp(minDimension, widget.template.canvasHeightPx - layer.yPx);
+    if (_lockAspectRatio) {
+      width = (height * aspect).round()
+          .clamp(minDimension, widget.template.canvasWidthPx - layer.xPx);
+      height = (width / aspect).round()
+          .clamp(minDimension, widget.template.canvasHeightPx - layer.yPx);
+    }
+    _updateLayer(index, _copyLayer(layer, widthPx: width, heightPx: height));
+  }
+
+  void _changeLayerOrder(int index, int direction) {
+    final target = index + direction;
+    if (target < 0 || target >= _layers.length) return;
+    final layer = _layers[index];
+    final other = _layers[target];
+    setState(() {
+      _layers[index] = _copyLayer(layer, zIndex: other.zIndex);
+      _layers[target] = _copyLayer(other, zIndex: layer.zIndex);
+      _layers.sort((a, b) => a.zIndex.compareTo(b.zIndex));
+      _selectedAssetId = layer.assetId;
+    });
   }
 
   Future<void> _save() async {
@@ -189,19 +256,86 @@ class _OverlayManagerDialogState extends ConsumerState<OverlayManagerDialog> {
             final scaleX = constraints.maxWidth / widget.template.canvasWidthPx;
             final scaleY = constraints.maxHeight / widget.template.canvasHeightPx;
             return Stack(
+              clipBehavior: Clip.hardEdge,
               children: [
-                for (final layer in _layers)
+                for (final slot in widget.template.photoSlots)
+                  Positioned(
+                    left: slot.xPx * scaleX,
+                    top: slot.yPx * scaleY,
+                    width: slot.widthPx * scaleX,
+                    height: slot.heightPx * scaleY,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE9E7E1),
+                        border: Border.all(color: const Color(0xFFB8B4AA)),
+                      ),
+                      child: const Center(
+                        child: Icon(Icons.photo_outlined, color: Color(0xFF8D897F)),
+                      ),
+                    ),
+                  ),
+                for (final layer in [..._layers]..sort((a, b) => a.zIndex.compareTo(b.zIndex)))
                   if (_previewFiles[layer.assetId] != null)
                     Positioned(
                       left: layer.xPx * scaleX,
                       top: layer.yPx * scaleY,
                       width: layer.widthPx * scaleX,
                       height: layer.heightPx * scaleY,
-                      child: Transform.rotate(
-                        angle: layer.rotationDegrees * 3.141592653589793 / 180,
-                        child: Opacity(
-                          opacity: layer.opacity,
-                          child: Image.file(_previewFiles[layer.assetId]!, fit: BoxFit.fill),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => setState(() => _selectedAssetId = layer.assetId),
+                        onPanUpdate: _busy ? null : (details) {
+                          final index = _layers.indexWhere((item) => item.assetId == layer.assetId);
+                          if (index >= 0) {
+                            _moveLayerBy(index, details.delta.dx, details.delta.dy, scaleX, scaleY);
+                          }
+                        },
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Positioned.fill(
+                              child: Transform.rotate(
+                                angle: layer.rotationDegrees * 3.141592653589793 / 180,
+                                child: Opacity(
+                                  opacity: layer.opacity,
+                                  child: Image.file(_previewFiles[layer.assetId]!, fit: BoxFit.fill),
+                                ),
+                              ),
+                            ),
+                            if (_selectedAssetId == layer.assetId) ...[
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      border: Border.all(color: Theme.of(context).colorScheme.primary, width: 2),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                right: -5,
+                                bottom: -5,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onPanUpdate: _busy ? null : (details) {
+                                    final index = _layers.indexWhere((item) => item.assetId == layer.assetId);
+                                    if (index >= 0) {
+                                      _resizeLayerBy(index, details.delta.dx, details.delta.dy, scaleX, scaleY);
+                                    }
+                                  },
+                                  child: Container(
+                                    width: 14,
+                                    height: 14,
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context).colorScheme.primary,
+                                      border: Border.all(color: Colors.white, width: 1.5),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ),
@@ -218,11 +352,12 @@ class _OverlayManagerDialogState extends ConsumerState<OverlayManagerDialog> {
     final canvasW = widget.template.canvasWidthPx;
     final canvasH = widget.template.canvasHeightPx;
     final aspectRatio = layer.widthPx / layer.heightPx;
+    final selected = _selectedAssetId == layer.assetId;
     return ExpansionTile(
-      leading: const Icon(Icons.layers_outlined),
+      leading: Icon(selected ? Icons.layers : Icons.layers_outlined),
       title: Text(layer.relativePath.split('/').last),
       subtitle: Text(
-        '${layer.role.name} • ${layer.widthPx} × ${layer.heightPx} px',
+        '${layer.role.name} • ${layer.widthPx} × ${layer.heightPx} px • Z ${layer.zIndex}',
       ),
       trailing: IconButton(
         tooltip: 'Remove layer',
@@ -231,10 +366,35 @@ class _OverlayManagerDialogState extends ConsumerState<OverlayManagerDialog> {
             : () => setState(() {
                   _layers.removeAt(index);
                   _previewFiles.remove(layer.assetId);
+                  if (_selectedAssetId == layer.assetId) {
+                    _selectedAssetId = _layers.isEmpty ? null : _layers.last.assetId;
+                  }
                 }),
         icon: const Icon(Icons.delete_outline),
       ),
       children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          child: Wrap(
+            spacing: AppSpacing.xs,
+            children: [
+              OutlinedButton.icon(
+                onPressed: index == 0 ? null : () => _changeLayerOrder(index, -1),
+                icon: const Icon(Icons.arrow_downward),
+                label: const Text('Send backward'),
+              ),
+              OutlinedButton.icon(
+                onPressed: index == _layers.length - 1 ? null : () => _changeLayerOrder(index, 1),
+                icon: const Icon(Icons.arrow_upward),
+                label: const Text('Bring forward'),
+              ),
+              TextButton(
+                onPressed: () => setState(() => _selectedAssetId = layer.assetId),
+                child: const Text('Select on canvas'),
+              ),
+            ],
+          ),
+        ),
         _sliderRow(
           label: 'Horizontal position',
           value: layer.xPx.toDouble(),
@@ -272,17 +432,34 @@ class _OverlayManagerDialogState extends ConsumerState<OverlayManagerDialog> {
           max: canvasW.toDouble(),
           suffix: 'px',
           onChanged: (value) {
-            final newWidth = value.round().clamp(1, canvasW);
-            final newHeight = (newWidth / aspectRatio).round().clamp(1, canvasH);
-            _updateLayer(index, TemplateOverlayLayer(
-              assetId: layer.assetId, relativePath: layer.relativePath, role: layer.role,
-              xPx: layer.xPx.clamp(0, canvasW - newWidth).toInt(),
-              yPx: layer.yPx.clamp(0, canvasH - newHeight).toInt(),
-              widthPx: newWidth, heightPx: newHeight, opacity: layer.opacity,
-              rotationDegrees: layer.rotationDegrees, zIndex: layer.zIndex,
-            ));
+            final newWidth = value.round().clamp(1, canvasW - layer.xPx);
+            final newHeight = _lockAspectRatio
+                ? (newWidth / aspectRatio).round().clamp(1, canvasH - layer.yPx)
+                : layer.heightPx;
+            _updateLayer(index, _copyLayer(layer, widthPx: newWidth, heightPx: newHeight));
           },
         ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Lock aspect ratio'),
+            value: _lockAspectRatio,
+            onChanged: (value) => setState(() => _lockAspectRatio = value),
+          ),
+        ),
+        if (!_lockAspectRatio)
+          _sliderRow(
+            label: 'Height',
+            value: layer.heightPx.toDouble(),
+            min: 1,
+            max: (canvasH - layer.yPx).toDouble(),
+            suffix: 'px',
+            onChanged: (value) => _updateLayer(
+              index,
+              _copyLayer(layer, heightPx: value.round().clamp(1, canvasH - layer.yPx)),
+            ),
+          ),
         _sliderRow(
           label: 'Opacity',
           value: layer.opacity,
@@ -364,7 +541,7 @@ class _OverlayManagerDialogState extends ConsumerState<OverlayManagerDialog> {
               Text('${widget.template.name} • ${widget.event.name}'),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'Edit placement, size, opacity and rotation. All assets remain isolated to this event.',
+                'Drag a layer to move it. Select it to resize from the corner handle, or use precise controls below. All assets remain isolated to this event.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: AppSpacing.md),

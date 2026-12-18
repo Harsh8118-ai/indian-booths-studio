@@ -992,11 +992,14 @@ class _GallerySessionCard extends ConsumerWidget {
                       await queue.approve(waiting.first.id);
                       final processedJob = await queue.processNext();
                       onChanged();
+                      final statusMessage = processedJob == null
+                          ? 'No pending print job was processed.'
+                          : processedJob.status == PrintJobStatus.needsVerification
+                              ? 'Print submitted. Verify the physical output.'
+                              : 'Print queue updated: ${processedJob.status.label}';
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(processedJob?.status == PrintJobStatus.needsVerification
-                            ? 'Print submitted. Verify the physical output.'
-                            : 'Print queue updated: ${processedJob?.status.label ?? 'No job processed'}')),
+                          SnackBar(content: Text(statusMessage)),
                         );
                       }
                     } catch (error) {

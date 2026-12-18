@@ -14,6 +14,7 @@ import '../../domain/events/event_repository.dart';
 import '../../domain/printing/printer_adapter.dart';
 import '../../domain/printing/print_queue_manager.dart';
 import '../../domain/processing/template_composition_service.dart';
+import '../../domain/processing/image_processor.dart';
 import '../../domain/settings/app_settings.dart';
 import '../../domain/templates/template_repository.dart';
 import '../../hardware/camera/mobile_camera_driver.dart';
@@ -83,6 +84,8 @@ final templateRepositoryProvider = Provider<TemplateRepository>((ref) {
 });
 
 final templateCompositionServiceProvider = Provider<TemplateCompositionService>((ref) => const TemplateCompositionService());
+
+final imageProcessorProvider = Provider<ImageProcessor>((ref) => const RasterImageProcessor());
 
 
 final localShareServerProvider = Provider<LocalShareServer>((ref) {
